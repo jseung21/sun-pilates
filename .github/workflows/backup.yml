@@ -1,0 +1,28 @@
+name: weekly-backup
+
+on:
+  schedule:
+    - cron: '17 18 * * 0'   # 매주 월요일 03:17 (한국시간)
+  workflow_dispatch: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "psycopg[binary]"
+      - name: Back up tables to CSV
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret이 없어 백업을 건너뜁니다."; exit 0; fi
+          python supabase/backup.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup
+          path: backup-*.zip
+          retention-days: 90
+          if-no-files-found: ignore

@@ -1,0 +1,92 @@
+"use server";
+import { createClient } from "@/lib/supabase/server";
+import { todayKST } from "@/lib/util";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+const LINE_COLS = "line_no, block_order, body_part, setup, line_type, step_no, content, note";
+
+async function copyLines(supabase: Awaited<ReturnType<typeof createClient>>, fromId: number | null, toId: number) {
+  if (!fromId) return;
+  const { data } = await supabase.from("session_lines").select(LINE_COLS).eq("session_id", fromId).order("line_no").limit(1000);
+  if (data?.length) {
+    const { error } = await supabase.from("session_lines").insert(data.map((l) => ({ ...l, session_id: toId })));
+    if (error) throw error;
+  }
+}
+
+/** New personal session: next 회차, today's date, copy of the latest session's lines. */
+export async function startPersonalSession(memberId: number) {
+  const supabase = await createClient();
+  const { data: last } = await supabase
+    .from("sessions")
+    .select("id, session_no, cycle_no, equipment, purpose")
+    .eq("kind", "personal").eq("member_id", memberId).not("session_no", "is", null)
+    .order("session_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false })
+    .limit(1).maybeSingle();
+  const { data: created, error } = await supabase
+    .from("sessions")
+    .insert({
+      kind: "personal", member_id: memberId, session_date: todayKST(), status: "planned",
+      session_no: (last?.session_no ?? 0) + 1, cycle_no: last?.cycle_no ?? 1,
+      equipment: last?.equipment ?? null, purpose: last?.purpose ?? null,
+    })
+    .select("id").single();
+  if (error) throw error;
+  await copyLines(supabase, last?.id ?? null, created.id);
+  revalidatePath("/");
+  redirect(`/sessions/${created.id}`);
+}
+
+/** New group class day: today's date, copy of the latest group sequence. */
+export async function startGroupSession() {
+  const supabase = await createClient();
+  const { data: last } = await supabase
+    .from("sessions").select("id, equipment, purpose").eq("kind", "group").not("session_date", "is", null)
+    .order("session_date", { ascending: false }).limit(1).maybeSingle();
+  const today = todayKST();
+  const [, m, d] = today.split("-").map(Number);
+  const { data: created, error } = await supabase
+    .from("sessions")
+    .insert({ kind: "group", session_date: today, date_raw: `${m}/${d}`, status: "planned", equipment: last?.equipment ?? null, purpose: last?.purpose ?? null })
+    .select("id").single();
+  if (error) throw error;
+  await copyLines(supabase, last?.id ?? null, created.id);
+  revalidatePath("/group");
+  redirect(`/sessions/${created.id}`);
+}
+
+export async function saveMember(form: FormData) {
+  const supabase = await createClient();
+  const id = Number(form.get("id"));
+  const fields = {
+    name: String(form.get("name") ?? "").trim(),
+    kind: String(form.get("kind") ?? "개인"),
+    schedule: String(form.get("schedule") ?? "") || null,
+    cautions: String(form.get("cautions") ?? "") || null,
+    traits: String(form.get("traits") ?? "") || null,
+    direction: String(form.get("direction") ?? "") || null,
+    notes: String(form.get("notes") ?? "") || null,
+    is_active: form.get("is_active") === "on",
+  };
+  if (!fields.name) return;
+  if (id) {
+    const { error } = await supabase.from("members").update(fields).eq("id", id);
+    if (error) throw error;
+    revalidatePath(`/members/${id}`);
+    redirect(`/members/${id}`);
+  }
+  const { data, error } = await supabase.from("members").insert(fields).select("id").single();
+  if (error) throw error;
+  revalidatePath("/members");
+  redirect(`/members/${data.id}`);
+}
+
+export async function deleteSession(form: FormData) {
+  const supabase = await createClient();
+  const id = Number(form.get("id"));
+  const back = String(form.get("back") ?? "/");
+  await supabase.from("sessions").delete().eq("id", id);
+  revalidatePath(back);
+  redirect(back);
+}

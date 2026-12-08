@@ -1,0 +1,62 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { deleteSession } from "@/lib/actions";
+import SessionEditor from "@/components/SessionEditor";
+import Attendance from "@/components/Attendance";
+import { fmtDate, forbiddenWords } from "@/lib/util";
+
+export const dynamic = "force-dynamic";
+
+export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
+  if (!s) notFound();
+  const [{ data: lines }, { data: member }, { data: names }, { data: att }, { data: prev }] = await Promise.all([
+    supabase.from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note").eq("session_id", s.id).order("line_no").limit(1000),
+    s.member_id ? supabase.from("members").select("id, name, cautions, traits, direction").eq("id", s.member_id).maybeSingle() : Promise.resolve({ data: null }),
+    supabase.from("exercise_usage").select("exercise, personal_count, group_count").order("personal_count", { ascending: false }).limit(1000),
+    s.kind === "group" ? supabase.from("attendance").select("id, class_time, attendee, tag").eq("session_id", s.id).order("id") : Promise.resolve({ data: [] }),
+    s.member_id
+      ? supabase.from("sessions").select("id, session_no, session_date").eq("member_id", s.member_id).lt("session_date", s.session_date ?? "9999-12-31").order("session_date", { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const back = member ? `/members/${member.id}` : s.kind === "group" ? "/group" : "/library";
+  const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}` : s.title ?? "템플릿";
+
+  return (
+    <>
+      <header className="row">
+        <Link href={back}>← {member ? member.name : s.kind === "group" ? "그룹수업" : "라이브러리"}</Link>
+        <h1 style={{ flex: "1 1 280px" }}>{title}</h1>
+        {prev && <Link className="btn small" href={`/sessions/${prev.id}`}>이전 회차 ({fmtDate(prev.session_date)})</Link>}
+        <form action={deleteSession}>
+          <input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={back} />
+          <button className="btn small">이 기록 삭제</button>
+        </form>
+      </header>
+      {s.needs_review && <div className="warn">가져오기 확인 필요: {s.needs_review} (원본 표기 {s.date_raw})</div>}
+      <div className="cols">
+        <div className="col-2" style={{ flex: "3 1 560px" }}>
+          <SessionEditor
+            session={{ id: s.id, kind: s.kind, session_no: s.session_no, session_date: s.session_date, equipment: s.equipment, purpose: s.purpose, memo: s.memo, status: s.status }}
+            initialLines={lines ?? []}
+            forbidden={forbiddenWords(member?.cautions)}
+            names={(names ?? []).map((n) => n.exercise)}
+          />
+        </div>
+        <aside className="col-1" style={{ flex: "1 1 260px", maxWidth: 360 }}>
+          {member && (
+            <>
+              {member.cautions && <div className="warn"><strong>금기 · 주의</strong>{"\n"}{member.cautions}</div>}
+              <section className="card"><h2>회원 특징</h2><div style={{ whiteSpace: "pre-line", fontSize: 13, color: "var(--ink-2)" }}>{member.traits || "—"}</div></section>
+              <section className="card"><h2>운동 방향</h2><div style={{ whiteSpace: "pre-line", fontSize: 13, color: "var(--ink-2)" }}>{member.direction || "—"}</div></section>
+            </>
+          )}
+          {s.kind === "group" && <Attendance sessionId={s.id} initial={att ?? []} />}
+        </aside>
+      </div>
+    </>
+  );
+}
