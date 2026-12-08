@@ -16,7 +16,7 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
   const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
 
   let q = supabase.from("sessions").select("id, session_date, date_raw, equipment, purpose, needs_review, status").eq("kind", "group");
-  q = review ? q.not("needs_review", "is", null).order("session_date") : q.gte("session_date", start).lt("session_date", end).order("session_date");
+  q = review ? q.like("needs_review", "요일 불일치%").order("session_date") : q.gte("session_date", start).lt("session_date", end).order("session_date");
   const { data: days } = await q;
   const ids = (days ?? []).map((d) => d.id);
   const [{ data: att }, { data: lines }] = await Promise.all([

@@ -15,7 +15,7 @@ export default async function Today() {
     supabase.from("weekly_schedule").select("weekday, start_time, label, kind, member_id").order("start_time"),
     supabase.from("sessions").select("id, kind, member_id, session_no, status").eq("session_date", today),
     supabase.from("sessions").select("id, member_id, session_no, session_date").eq("kind", "personal").gte("session_date", since),
-    supabase.from("sessions").select("id", { count: "exact", head: true }).not("needs_review", "is", null),
+    supabase.from("sessions").select("id", { count: "exact", head: true }).like("needs_review", "요일 불일치%"),
   ]);
 
   const memberIds = [...new Set((sched ?? []).map((s) => s.member_id).filter(Boolean))] as number[];
@@ -139,7 +139,7 @@ export default async function Today() {
                   </Link>
                 ))}
                 {(reviewCount ?? 0) > 0 && (
-                  <Link href="/group?review=1"><span>가져오기 때 표시된 확인 항목 {reviewCount}건 (요일 불일치 등)</span></Link>
+                  <Link href="/group?review=1"><span>적힌 요일과 날짜가 안 맞는 그룹수업 {reviewCount}건</span></Link>
                 )}
               </div>
             </section>

@@ -19,19 +19,22 @@ export function fmtDate(iso?: string | null): string {
 }
 
 /**
- * Words the member must avoid, taken from the free-text cautions field:
- * every comma/slash separated word that sits before "금지" or "주의" on a line,
- * e.g. "스완, 척추신전 금지" -> ["스완", "척추신전"].
+ * Words/phrases the member must avoid, taken from the free-text cautions field.
+ * On each line, the text before "금지" or "주의" (but not "위주의"/"주의의") is split on
+ * commas and slashes, e.g. "스완, 척추신전 금지" -> ["스완", "척추신전"],
+ * "허벅지 강화 운동 ( 달리기, 점프, 런지 금지 )" -> ["달리기", "점프", "런지"].
  */
 export function forbiddenWords(cautions?: string | null): string[] {
   if (!cautions) return [];
   const out = new Set<string>();
   for (const line of cautions.split(/\n/)) {
-    const m = line.match(/^(.*?)(금지|주의)/);
+    const m = line.match(/^(.*?)(금지|(?<!위)주의(?!의))/);
     if (!m) continue;
-    for (const w of m[1].split(/[,/·、\s]+/)) {
-      const t = w.replace(/[()]/g, "").trim();
-      if (t.length >= 2) out.add(t);
+    let seg = m[1];
+    if (seg.lastIndexOf("(") > seg.lastIndexOf(")")) seg = seg.slice(seg.lastIndexOf("(") + 1);
+    for (const w of seg.split(/[,/·、]+/)) {
+      const t = w.replace(/[()]/g, "").trim().replace(/(은|는|을|를)$/, "");
+      if (t.replace(/\s+/g, "").length >= 2) out.add(t);
     }
   }
   return [...out];
