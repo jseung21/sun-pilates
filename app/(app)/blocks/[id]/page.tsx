@@ -24,7 +24,7 @@ export default async function BlockPage({ params }: { params: Promise<{ id: stri
   return (
     <>
       <header className="row">
-        <Link href="/blocks">← 블록</Link>
+        <Link href="/blocks">← 동작 세트</Link>
         <h1 style={{ flex: "1 1 280px" }}>{b.name}</h1>
       </header>
       <div className="muted">{[b.source, b.origin ? `처음: ${b.origin}` : "", b.history_count ? `엑셀 기록에서 ${b.history_count}번 쓰임` : ""].filter(Boolean).join(" · ")}</div>
@@ -34,7 +34,7 @@ export default async function BlockPage({ params }: { params: Promise<{ id: stri
         </div>
         <aside className="col-1" style={{ flex: "1 1 240px", maxWidth: 340 }}>
           <section className="card">
-            <h2>이 블록을 넣은 수업</h2>
+            <h2>이 동작 세트를 넣은 수업</h2>
             <div className="list">
               {(sessions ?? []).length === 0 && <div className="li muted">아직 앱에서 넣은 수업이 없습니다.</div>}
               {(sessions ?? []).map((s) => {

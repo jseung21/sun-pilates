@@ -31,7 +31,7 @@ export default function BlockEditor({ block, initialLines, names }: { block: Blo
   });
 
   async function save(asCopy = false) {
-    if (!meta.name.trim()) { setMsg("블록 이름을 입력하세요."); return; }
+    if (!meta.name.trim()) { setMsg("동작 세트 이름을 입력하세요."); return; }
     setBusy(true); setMsg("");
     try {
       const body = { name: meta.name.trim(), body_part: meta.body_part || null, kind: meta.kind, equipment: meta.equipment || null, note: meta.note || null };
@@ -67,10 +67,10 @@ export default function BlockEditor({ block, initialLines, names }: { block: Blo
       <datalist id="ex-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="row">
-          <label className="field" style={{ flex: "3 1 280px" }}>블록 이름<input className="input" value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} placeholder="예: 코어 · 데드버그 시리즈" /></label>
+          <label className="field" style={{ flex: "3 1 280px" }}>동작 세트 이름<input className="input" value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} placeholder="예: 코어 · 데드버그 시리즈" /></label>
           <label className="field" style={{ flex: "1 1 140px" }}>종류
             <select className="select" value={meta.kind} onChange={(e) => setMeta({ ...meta, kind: e.target.value })}>
-              <option value="main">메인 블록</option><option value="stretch">스트레칭·쿨다운</option>
+              <option value="main">메인 동작 세트</option><option value="stretch">스트레칭·쿨다운</option>
             </select>
           </label>
         </div>
@@ -78,7 +78,7 @@ export default function BlockEditor({ block, initialLines, names }: { block: Blo
           <label className="field" style={{ flex: "1 1 180px" }}>운동부위<input className="input" value={meta.body_part} onChange={(e) => setMeta({ ...meta, body_part: e.target.value })} placeholder="예: 코어" /></label>
           <label className="field" style={{ flex: "2 1 220px" }}>기구<input className="input" value={meta.equipment} onChange={(e) => setMeta({ ...meta, equipment: e.target.value })} placeholder="예: 리포머 / 짐볼" /></label>
         </div>
-        <label className="field">메모<input className="input" value={meta.note} onChange={(e) => setMeta({ ...meta, note: e.target.value })} placeholder="언제 쓰는 블록인지, 주의점 등" /></label>
+        <label className="field">메모<input className="input" value={meta.note} onChange={(e) => setMeta({ ...meta, note: e.target.value })} placeholder="언제 쓰는 동작 세트인지, 주의점 등" /></label>
       </section>
 
       <section className="block">
@@ -101,9 +101,9 @@ export default function BlockEditor({ block, initialLines, names }: { block: Blo
       </section>
 
       <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)" }}>
-        <button type="button" className="btn primary" disabled={busy} onClick={() => save()}>{block.id ? "저장" : "블록 만들기"}</button>
-        {block.id && <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>복제해서 새 블록</button>}
-        {block.id && <button type="button" className="btn" disabled={busy} onClick={remove} onBlur={() => setArmDelete(false)}>{armDelete ? "한 번 더 누르면 삭제" : "블록 삭제"}</button>}
+        <button type="button" className="btn primary" disabled={busy} onClick={() => save()}>{block.id ? "저장" : "동작 세트 만들기"}</button>
+        {block.id && <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>복제해서 새 동작 세트</button>}
+        {block.id && <button type="button" className="btn" disabled={busy} onClick={remove} onBlur={() => setArmDelete(false)}>{armDelete ? "한 번 더 누르면 삭제" : "동작 세트 삭제"}</button>}
         <span className="muted">{msg}</span>
       </div>
     </div>

@@ -38,15 +38,15 @@ export default async function Blocks({ searchParams }: { searchParams: Promise<{
     <>
       <header className="row">
         <div style={{ flex: "1 1 260px" }}>
-          <h1>블록</h1>
-          <div className="muted">수업에 넣어 쓰는 동작 묶음. 수업 기록에서 블록 이름을 입력하면 자동완성으로 불러옵니다.</div>
+          <h1>동작 세트</h1>
+          <div className="muted">수업에 넣어 쓰는 동작 묶음. 수업 기록에서 동작 세트 이름을 입력하면 자동완성으로 불러옵니다.</div>
         </div>
         <form className="row" style={{ gap: 8 }}>
-          <input className="input" name="q" defaultValue={q} placeholder="블록 이름·부위 검색" aria-label="블록 검색" style={{ width: 220 }} />
+          <input className="input" name="q" defaultValue={q} placeholder="동작 세트 이름·부위 검색" aria-label="동작 세트 검색" style={{ width: 220 }} />
           {part && <input type="hidden" name="part" value={part} />}
           <button className="btn">검색</button>
         </form>
-        <Link className="btn primary" href="/blocks/new">+ 새 블록</Link>
+        <Link className="btn primary" href="/blocks/new">+ 새 동작 세트</Link>
       </header>
 
       <div className="row" style={{ gap: 6 }}>
@@ -57,7 +57,7 @@ export default async function Blocks({ searchParams }: { searchParams: Promise<{
 
       <section className="card">
         <div className="list">
-          {(blocks ?? []).length === 0 && <div className="li muted">블록이 없습니다. "+ 새 블록"으로 만들거나, 수업 기록에서 블록을 저장하세요.</div>}
+          {(blocks ?? []).length === 0 && <div className="li muted">동작 세트가 없습니다. "+ 새 동작 세트"으로 만들거나, 수업 기록에서 동작 세트를 저장하세요.</div>}
           {(blocks ?? []).map((b) => (
             <Link key={b.id} href={`/blocks/${b.id}`}>
               <strong style={{ flex: "1 1 260px" }}>{b.name}</strong>

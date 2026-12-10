@@ -76,7 +76,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         setPick("");
         dirty();
       } catch (e) {
-        setBlockMsg(e instanceof Error ? e.message : "블록을 불러오지 못했습니다.");
+        setBlockMsg(e instanceof Error ? e.message : "동작 세트를 불러오지 못했습니다.");
       } finally {
         setPicking(false);
       }
@@ -84,7 +84,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     }
     const order = nextOrder(kind ?? "main");
     setLines((ls) => [...ls, toLine({ block_order: order, body_part: kind ? "" : name, step_no: 1 })]);
-    if (!kind && name) setBlockMsg(`"${name}" 블록이 라이브러리에 없어 빈 블록으로 시작합니다. 다 쓴 뒤 "블록으로 저장"을 누르면 라이브러리에 추가됩니다.`);
+    if (!kind && name) setBlockMsg(`"${name}" 동작 세트가 라이브러리에 없어 빈 동작 세트로 시작합니다. 다 쓴 뒤 "동작 세트로 저장"을 누르면 라이브러리에 추가됩니다.`);
     setPick("");
     dirty();
   }
@@ -148,7 +148,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       setLines(next);
       setSources((s) => ({ ...s, [id]: { name: saveAs.name.trim(), sig: blockSignature(g.items) } }));
       setBlocks((b) => [...b, { id, name: saveAs.name.trim(), body_part: g.part || null, kind }]);
-      setBlockMsg(`"${saveAs.name.trim()}" 블록을 라이브러리에 추가했습니다.`);
+      setBlockMsg(`"${saveAs.name.trim()}" 동작 세트를 라이브러리에 추가했습니다.`);
       setSaveAs(null);
       await save(false, next);
     } catch (e) {
@@ -188,21 +188,21 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         return (
           <section key={first} className="block">
             <div className="row" style={{ gap: 8, padding: "2px 4px 8px" }}>
-              <input className="input" aria-label="블록 순서" value={g.order} onChange={(e) => g.items.forEach((l) => set(l.key, { block_order: e.target.value }))} style={{ width: 54, fontWeight: 700, textAlign: "center" }} />
+              <input className="input" aria-label="동작 세트 순서" value={g.order} onChange={(e) => g.items.forEach((l) => set(l.key, { block_order: e.target.value }))} style={{ width: 54, fontWeight: 700, textAlign: "center" }} />
               <input className="input" aria-label="운동부위" value={g.part} placeholder="운동부위 (예: 코어)" onChange={(e) => g.items.forEach((l) => set(l.key, { body_part: e.target.value }))} style={{ maxWidth: 240, fontWeight: 700 }} />
-              {srcInfo && <span className="chip accent" title="라이브러리에서 불러온 블록">블록: {srcInfo.name}</span>}
+              {srcInfo && <span className="chip accent" title="라이브러리에서 불러온 동작 세트">동작 세트: {srcInfo.name}</span>}
               {modified && <span className="chip warn">수정됨</span>}
               <span style={{ flex: 1 }} />
               {hasContent && (!srcInfo || modified) && (
                 <button type="button" className="btn small" onClick={() => setSaveAs({
                   order: g.order, first,
-                  name: srcInfo ? `${srcInfo.name} (수정)` : `${g.part || (g.order === "*" ? "스트레칭" : "블록")} · ${firstMove.slice(0, 30)}`,
-                })}>{modified ? "새 블록으로 저장" : "블록으로 저장"}</button>
+                  name: srcInfo ? `${srcInfo.name} (수정)` : `${g.part || (g.order === "*" ? "스트레칭" : "동작 세트")} · ${firstMove.slice(0, 30)}`,
+                })}>{modified ? "새 동작 세트로 저장" : "동작 세트로 저장"}</button>
               )}
             </div>
             {saveAs?.first === first && (
               <form className="row" style={{ gap: 8, padding: "0 4px 10px", flexWrap: "nowrap" }} onSubmit={(e) => { e.preventDefault(); saveGroupAsBlock(); }}>
-                <input className="input" autoFocus aria-label="새 블록 이름" value={saveAs.name} onChange={(e) => setSaveAs({ ...saveAs, name: e.target.value })} />
+                <input className="input" autoFocus aria-label="새 동작 세트 이름" value={saveAs.name} onChange={(e) => setSaveAs({ ...saveAs, name: e.target.value })} />
                 <button className="btn primary small">라이브러리에 추가</button>
                 <button type="button" className="btn small" onClick={() => setSaveAs(null)}>취소</button>
               </form>
@@ -228,19 +228,19 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
                 </div>
               );
             })}
-            <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={() => addAfter(g.items[g.items.length - 1].key)}>+ 이 블록에 줄 추가</button>
+            <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={() => addAfter(g.items[g.items.length - 1].key)}>+ 이 동작 세트에 줄 추가</button>
           </section>
         );
       })}
 
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <form className="row" style={{ gap: 8, flexWrap: "nowrap" }} onSubmit={(e) => { e.preventDefault(); addBlock(); }}>
-          <input className="input" list="block-names" aria-label="블록 이름" value={pick} onChange={(e) => setPick(e.target.value)} placeholder="블록 이름 입력 — 라이브러리 블록이 자동완성됩니다" />
-          <button className="btn primary" disabled={picking || !pick.trim()}>{picking ? "불러오는 중…" : "블록 추가"}</button>
+          <input className="input" list="block-names" aria-label="동작 세트 이름" value={pick} onChange={(e) => setPick(e.target.value)} placeholder="동작 세트 이름 입력 — 라이브러리 동작 세트가 자동완성됩니다" />
+          <button className="btn primary" disabled={picking || !pick.trim()}>{picking ? "불러오는 중…" : "동작 세트 추가"}</button>
         </form>
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn ghost small" onClick={() => addBlock("stretch")}>+ 빈 스트레칭 블록</button>
-          <button type="button" className="btn ghost small" onClick={() => addBlock("main")}>+ 빈 메인 블록</button>
+          <button type="button" className="btn ghost small" onClick={() => addBlock("stretch")}>+ 빈 스트레칭 동작 세트</button>
+          <button type="button" className="btn ghost small" onClick={() => addBlock("main")}>+ 빈 메인 동작 세트</button>
           {blockMsg && <span className="muted">{blockMsg}</span>}
         </div>
       </section>

@@ -5,14 +5,14 @@ import { usePathname } from "next/navigation";
 type Msg = { role: "user" | "assistant"; content: string; label?: string };
 
 function suggestionsFor(path: string): string[] {
-  if (path.startsWith("/sessions/")) return ["이 수업 시퀀스 검토해 줘", "금기·주의와 부딪히는 동작이 있어?", "지난 수업 흐름을 보고 다음 회차 시퀀스 제안해 줘", "이 블록 대신 쓸 만한 블록 추천해 줘"];
+  if (path.startsWith("/sessions/")) return ["이 수업 시퀀스 검토해 줘", "금기·주의와 부딪히는 동작이 있어?", "지난 수업 흐름을 보고 다음 회차 시퀀스 제안해 줘", "이 동작 세트 대신 쓸 만한 동작 세트 추천해 줘"];
   if (/^\/members\/\d+/.test(path)) return ["최근 수업 흐름 요약해 줘", "운동 방향 대비 부족한 부위가 있어?", "다음 4회 수업 계획 짜 줘"];
   if (path.startsWith("/members")) return ["현재 회원별 주의사항 정리해 줘"];
-  if (/^\/blocks\/\d+/.test(path)) return ["이 블록 난이도 낮춘 버전 만들어 줘", "이 블록 큐잉 포인트 정리해 줘"];
-  if (path.startsWith("/blocks")) return ["코어 블록 중 초보자용 골라 줘", "비슷한 블록끼리 묶어 줘"];
+  if (/^\/blocks\/\d+/.test(path)) return ["이 동작 세트 난이도 낮춘 버전 만들어 줘", "이 동작 세트 큐잉 포인트 정리해 줘"];
+  if (path.startsWith("/blocks")) return ["코어 동작 세트 중 초보자용 골라 줘", "비슷한 동작 세트끼리 묶어 줘"];
   if (path.startsWith("/group")) return ["최근 그룹수업에서 덜 다룬 부위는?", "다음 그룹수업 시퀀스 제안해 줘"];
   if (path.startsWith("/stats")) return ["최근 수업 추세를 해석해 줘", "수업이 줄어든 회원이 있어?"];
-  if (path.startsWith("/library")) return ["자주 쓰는 동작으로 코어 블록 만들어 줘"];
+  if (path.startsWith("/library")) return ["자주 쓰는 동작으로 코어 동작 세트 만들어 줘"];
   if (path === "/") return ["오늘 수업 준비할 것 정리해 줘", "오늘 회원별 주의사항 알려 줘"];
   return ["이 화면 사용법 알려 줘"];
 }
@@ -113,7 +113,7 @@ export default function ChatDrawer() {
         <div className="ai-list" ref={listRef}>
           {msgs.length === 0 && (
             <div className="muted" style={{ padding: "8px 2px 4px" }}>
-              지금 보고 있는 화면의 수업·회원·블록 정보를 바탕으로 답합니다. 예를 들어 볼까요?
+              지금 보고 있는 화면의 수업·회원·동작 세트 정보를 바탕으로 답합니다. 예를 들어 볼까요?
             </div>
           )}
           {msgs.map((m, i) => (

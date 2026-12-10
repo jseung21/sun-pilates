@@ -13,7 +13,7 @@ function renderLines(lines: LineRow[]): string {
     const order = l.block_order ?? "";
     if (order !== cur) {
       cur = order;
-      out.push(`[${order === "*" ? "스트레칭/쿨다운" : `블록 ${order || "-"}`}] ${l.body_part ?? ""}`.trim());
+      out.push(`[${order === "*" ? "스트레칭/쿨다운" : `동작 세트 ${order || "-"}`}] ${l.body_part ?? ""}`.trim());
     }
     const text = (l.content ?? "").trim();
     if (!text && !l.note) continue;
@@ -90,7 +90,7 @@ export async function buildContext(path: string): Promise<{ label: string; text:
       text += `\n출석: ${(att ?? []).map((a) => `${a.class_time} ${a.attendee ?? ""}`).join(", ") || "기록 없음"}\n`;
     }
     const parts = [...new Set((lines ?? []).map((l) => (l.body_part ?? "").split("/")[0].trim()).filter(Boolean))];
-    text += `\n블록 라이브러리(일부, " / "로 구분): ${await blockNames(sb, parts, 1200)}\n`;
+    text += `\n동작 세트 라이브러리(일부, " / "로 구분): ${await blockNames(sb, parts, 1200)}\n`;
     if (history) text += `\n--- ${history}`;
     return { label, text: clip(text) };
   }
@@ -108,16 +108,16 @@ export async function buildContext(path: string): Promise<{ label: string; text:
   if (seg[0] === "blocks" && seg[1] && seg[1] !== "new") {
     const { data: b } = await sb.from("blocks").select("*").eq("id", Number(seg[1])).maybeSingle();
     const { data: bl } = await sb.from("block_lines").select("line_type, step_no, content, note").eq("block_id", Number(seg[1])).order("line_no");
-    if (!b) return { label: "블록", text: "" };
+    if (!b) return { label: "동작 세트", text: "" };
     return {
       label: b.name,
-      text: `화면: 블록 편집\n블록: ${b.name} · 종류: ${b.kind === "stretch" ? "스트레칭" : "메인"} · 부위: ${b.body_part ?? "-"} · 기구: ${b.equipment ?? "-"} · 메모: ${b.note ?? "-"}\n` +
+      text: `화면: 동작 세트 편집\n동작 세트: ${b.name} · 종류: ${b.kind === "stretch" ? "스트레칭" : "메인"} · 부위: ${b.body_part ?? "-"} · 기구: ${b.equipment ?? "-"} · 메모: ${b.note ?? "-"}\n` +
         (bl ?? []).map((l) => `${l.line_type === "동작" ? `${l.step_no ?? "-"})` : "·"} ${l.content ?? ""}${l.note ? ` (비고: ${l.note})` : ""}`).join("\n"),
     };
   }
 
   if (seg[0] === "blocks") {
-    return { label: "블록 라이브러리", text: clip(`화면: 블록 라이브러리\n블록 이름 목록: ${await blockNames(sb, [], BUDGET - 100)}`) };
+    return { label: "동작 세트 라이브러리", text: clip(`화면: 동작 세트 라이브러리\n동작 세트 이름 목록: ${await blockNames(sb, [], BUDGET - 100)}`) };
   }
 
   if (seg[0] === "group") {
