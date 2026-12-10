@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import SessionEditor from "@/components/SessionEditor";
 import SessionView from "@/components/SessionView";
+import LessonMemo from "@/components/LessonMemo";
 import PastLessonsDrawer from "@/components/PastLessonsDrawer";
 import DeleteSessionButton from "@/components/DeleteSessionButton";
 import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
@@ -80,7 +81,6 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
           <span><span className="sv-k">시간</span><strong>{time ?? "미정"}</strong>{!s.class_time && !slot && scheduled && <span className="muted" style={{ fontSize: 12, marginLeft: 4 }}>(시간표)</span>}</span>
           {s.equipment && <span><span className="sv-k">기구</span>{s.equipment}</span>}
           {s.purpose && <span><span className="sv-k">목적</span>{s.purpose}</span>}
-          {s.memo && <span style={{ flexBasis: "100%" }}><span className="sv-k">메모</span>{s.memo}</span>}
           {s.kind === "group" && (() => {
             const focus = s.class_time ?? slot;
             const people = (att ?? []).filter((x) => x.attendee && (!focus || (x.class_time ?? "") === focus));
@@ -133,7 +133,10 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
               slotTime={slot}
             />
           ) : (
-            <SessionView lines={lines ?? []} setNames={setNames} forbidden={forbiddenWords(member?.cautions)} />
+            <>
+              <LessonMemo id={s.id} initial={s.memo} shared={s.kind === "group" && !s.class_time} />
+              <SessionView lines={lines ?? []} setNames={setNames} forbidden={forbiddenWords(member?.cautions)} />
+            </>
           )}
         </div>
         {member && (

@@ -279,7 +279,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         </div>
         <div className="row">
           <label className="field" style={{ flex: "2 1 260px" }}>목적<input className="input" value={head.purpose} onChange={(e) => { setHead({ ...head, purpose: e.target.value }); dirty(); }} /></label>
-          <label className="field" style={{ flex: "1 1 160px" }}>메모<input className="input" value={head.memo} onChange={(e) => { setHead({ ...head, memo: e.target.value }); dirty(); }} placeholder="결석, 컨디션 등" /></label>
+          <label className="field" style={{ flex: "1 1 100%" }}>수업 메모<textarea className="input" rows={2} value={head.memo} onChange={(e) => { setHead({ ...head, memo: e.target.value }); dirty(); }} placeholder="수업 후 메모 — 컨디션, 잘된·힘들어한 동작, 다음 수업에 할 것 등" /></label>
         </div>
         {session.kind === "group" && (
           <div className="field">
