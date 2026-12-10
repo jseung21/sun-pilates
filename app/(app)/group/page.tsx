@@ -2,7 +2,7 @@ import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { startGroupSession } from "@/lib/actions";
-import { fmtDate, todayKST } from "@/lib/util";
+import { fmtDate, todayKST, weekdayOf } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +20,17 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
   q = review ? q.like("needs_review", "요일 불일치%").order("session_date") : q.gte("session_date", start).lt("session_date", end).order("session_date");
   const { data: days } = await q;
   const ids = (days ?? []).map((d) => d.id);
-  const [{ data: att }, { data: lines }] = await Promise.all([
+  const [{ data: att }, { data: lines }, { data: sched }] = await Promise.all([
     ids.length ? supabase.from("attendance").select("id, session_id, class_time, attendee, tag").in("session_id", ids).order("id").limit(5000) : Promise.resolve({ data: [] }),
     ids.length ? supabase.from("session_lines").select("session_id").eq("line_type", "동작").in("session_id", ids).limit(10000) : Promise.resolve({ data: [] }),
+    supabase.from("weekly_schedule").select("weekday, start_time, kind, label"),
   ]);
+  // group time slots from the weekly timetable, used for days without attendance records
+  const groupTimes = new Map<string, string[]>();
+  for (const w of sched ?? []) {
+    if (w.kind !== "그룹" && w.label !== "그룹") continue;
+    groupTimes.set(w.weekday, [...(groupTimes.get(w.weekday) ?? []), w.start_time].sort());
+  }
   const people = new Map<number, number>(), moves = new Map<number, number>();
   // session -> time slot -> attendees / tags
   const slots = new Map<number, Map<string, { names: string[]; tags: string[] }>>();
@@ -58,7 +65,8 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
         <div className="list">
           {(days ?? []).length === 0 && <div className="li muted">이 달의 그룹수업 기록이 없습니다.</div>}
           {(days ?? []).map((d) => {
-            const list = slotList(d.id);
+            const recorded = slotList(d.id);
+            const planned = recorded.length === 0 && d.session_date ? groupTimes.get(weekdayOf(d.session_date)) ?? [] : [];
             return (
               <Link key={d.id} href={`/sessions/${d.id}`} className="gday">
                 <div className="row" style={{ gap: "6px 14px", width: "100%" }}>
@@ -68,8 +76,15 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
                   {d.needs_review && <span className="chip warn">{d.needs_review}</span>}
                 </div>
                 <div className="gslots">
-                  {list.length === 0 && <div className="muted" style={{ fontSize: 13 }}>시간대별 출석 기록 없음</div>}
-                  {list.map(([t, v]) => (
+                  {recorded.length === 0 && planned.length === 0 && <div className="muted" style={{ fontSize: 13 }}>시간대 정보 없음</div>}
+                  {planned.map((t) => (
+                    <div key={t} className="gslot">
+                      <span className="gtime">{t}</span>
+                      <span className="gcount">–</span>
+                      <span className="gnames muted" style={{ fontSize: 13 }}>출석 미기록 (시간표 기준)</span>
+                    </div>
+                  ))}
+                  {recorded.map(([t, v]) => (
                     <div key={t} className="gslot">
                       <span className="gtime">{t}</span>
                       <span className="gcount">{v.names.length}명</span>
