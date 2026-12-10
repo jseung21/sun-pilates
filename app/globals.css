@@ -52,7 +52,7 @@ input, textarea, select, button { font: inherit; color: inherit; }
 .chip.warn { background: #fff1de; color: #8a4b00; }
 .warn { background: var(--warn-bg); color: var(--warn-ink); border-radius: 10px; padding: 10px 14px; font-size: 14px; white-space: pre-line; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid #d9d6cd; background: var(--surface); color: var(--ink-2); cursor: pointer; font-size: 14px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex-shrink: 0; min-height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid #d9d6cd; background: var(--surface); color: var(--ink-2); cursor: pointer; font-size: 14px; }
 .btn:hover { border-color: #b9b5aa; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
 .btn.primary:hover { background: var(--accent-ink); }
