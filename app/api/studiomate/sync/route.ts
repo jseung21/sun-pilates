@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { decrypt } from "@/lib/secret";
-import { smLogin, smWeek } from "@/lib/studiomate";
+import { smLogin, smWeek, attendanceRows } from "@/lib/studiomate";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -31,7 +31,27 @@ export async function POST(req: Request) {
       const ins = await sb.from("external_lectures").insert(lectures.map((l) => ({ ...l, source: "studiomate" })));
       if (ins.error) throw new Error(ins.error.message);
     }
-    message = `${start} ~ ${end}: ${s.sm_staff_name} 수업 ${lectures.length}개`;
+    // apply group participants to the app's group classes of the same date and time
+    let applied = 0;
+    const groups = lectures.filter((l) => l.kind === "group");
+    if (groups.length) {
+      const { data: appGroups } = await sb.from("sessions").select("id, session_date, class_time").eq("kind", "group").gte("session_date", start).lte("session_date", end);
+      for (const l of groups) {
+        const own = (appGroups ?? []).find((g) => g.session_date === l.lecture_date && g.class_time === l.start_time);
+        const shared = (appGroups ?? []).find((g) => g.session_date === l.lecture_date && !g.class_time);
+        const target = own ?? shared;
+        if (!target) continue;
+        const d = await sb.from("attendance").delete().eq("session_id", target.id).eq("class_time", l.start_time);
+        if (d.error) throw new Error(d.error.message);
+        const rows = attendanceRows(target.id, l.start_time, l.members);
+        if (rows.length) {
+          const a = await sb.from("attendance").insert(rows);
+          if (a.error) throw new Error(a.error.message);
+        }
+        applied += 1;
+      }
+    }
+    message = `${start} ~ ${end}: ${s.sm_staff_name} 수업 ${lectures.length}개${groups.length ? `, 그룹 참석 회원 ${applied}개 수업에 반영` : ""}`;
     await sb.from("app_settings").update({ sm_last_sync_at: new Date().toISOString(), sm_last_sync_msg: message }).eq("owner_id", s.owner_id);
     return Response.json({ ok: true, count: lectures.length, message });
   } catch (e) {

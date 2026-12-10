@@ -73,13 +73,21 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
           {s.equipment && <span><span className="sv-k">기구</span>{s.equipment}</span>}
           {s.purpose && <span><span className="sv-k">목적</span>{s.purpose}</span>}
           {s.memo && <span style={{ flexBasis: "100%" }}><span className="sv-k">메모</span>{s.memo}</span>}
-          {s.kind === "group" && (
-            <span style={{ flexBasis: "100%", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <span className="sv-k">참석 회원</span>
-              {(att ?? []).filter((a) => a.attendee && (a.class_time ?? "") === (s.class_time ?? "")).length === 0 && <span className="muted">기록 없음</span>}
-              <span className="sv-people">{(att ?? []).filter((a) => a.attendee && (a.class_time ?? "") === (s.class_time ?? "")).map((a) => <span key={a.id} className="chip">{a.attendee}</span>)}</span>
-            </span>
-          )}
+          {s.kind === "group" && (() => {
+            const people = (att ?? []).filter((x) => x.attendee && (!s.class_time || (x.class_time ?? "") === s.class_time));
+            const times = [...new Set(people.map((x) => x.class_time ?? ""))].sort();
+            return (
+              <span style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
+                {people.length === 0 && <span><span className="sv-k">참석 회원</span><span className="muted">기록 없음</span></span>}
+                {times.map((t) => (
+                  <span key={t} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="sv-k">참석 회원{!s.class_time && t ? ` ${t}` : ""}</span>
+                    <span className="sv-people">{people.filter((x) => (x.class_time ?? "") === t).map((x) => <span key={x.id} className={x.tag ? "chip warn" : "chip"}>{x.attendee}{x.tag ? ` · ${x.tag}` : ""}</span>)}</span>
+                  </span>
+                ))}
+              </span>
+            );
+          })()}
         </section>
       )}
       {editing && isNew && s.kind === "group" && (

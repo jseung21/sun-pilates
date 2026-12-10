@@ -137,6 +137,15 @@ export async function createGroupSessionAt(date: string, time: string | null) {
     .insert({ kind: "group", session_date: date, date_raw: `${m}/${d}`, class_time: time, status: "planned" })
     .select("id").single();
   if (error) throw error;
+  // participants already fetched from StudioMate for this date and time
+  if (time) {
+    const { data: ext } = await supabase.from("external_lectures").select("members").eq("kind", "group").eq("lecture_date", date).eq("start_time", time).limit(1).maybeSingle();
+    const members = (ext?.members ?? []) as { name: string; status: string }[];
+    const tag: Record<string, string> = { absence: "결석", booking_waiting: "대기" };
+    const rows = [...new Map(members.filter((x) => x.name).map((x) => [x.name, x])).values()]
+      .map((x) => ({ session_id: created.id, class_time: time, attendee: x.name, tag: tag[x.status] ?? null }));
+    if (rows.length) await supabase.from("attendance").insert(rows);
+  }
   revalidatePath("/");
   revalidatePath("/group");
   redirect(`/sessions/${created.id}?edit=1&new=1`);

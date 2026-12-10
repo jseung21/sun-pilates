@@ -58,3 +58,13 @@ export async function smWeek(token: string, start: string, end: string, staffNam
     })
     .filter((l) => /^\d{4}-\d{2}-\d{2}$/.test(l.lecture_date) && /^\d{2}:\d{2}$/.test(l.start_time));
 }
+
+/** Booking status → attendance tag in the app (출석·예약은 표시 없음). */
+const TAG: Record<string, string> = { absence: "결석", booking_waiting: "대기" };
+
+export function attendanceRows(sessionId: number, time: string, members: { name: string; status: string }[]) {
+  const seen = new Set<string>();
+  return members
+    .filter((m) => m.name && !seen.has(m.name) && seen.add(m.name))
+    .map((m) => ({ session_id: sessionId, class_time: time, attendee: m.name, tag: TAG[m.status] ?? null }));
+}
