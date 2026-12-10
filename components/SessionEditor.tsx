@@ -17,7 +17,7 @@ const toLine = (r: Partial<Raw>): Line => ({
 });
 
 type Att = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
-const GROUP_TIMES = ["09:10", "10:10", "11:10", "12:10", "13:10"];
+const GROUP_TIMES = ["09:10", "10:10", "11:10", "12:10", "13:10", "14:10", "15:10"];
 
 export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [] }: {
   session: Session; initialLines: Raw[]; forbidden: string[]; names: string[]; blocks: BlockMeta[]; sources: SourceInfo; originLabel: string;
@@ -200,9 +200,9 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
           )}
           <label className="field" style={{ width: 170 }}>날짜<input className="input" type="date" value={head.session_date} onChange={(e) => { setHead({ ...head, session_date: e.target.value }); dirty(); }} /></label>
           {session.kind === "group" && (
-            <label className="field" style={{ width: 140 }} title="'전체 시간대'는 그날 모든 시간대에 쓰는 수업">시간
+            <label className="field" style={{ width: 140 }} >시간
               <select className="select" value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }}>
-                <option value="">전체 시간대</option>
+                {!head.class_time && <option value="" disabled>시간 선택</option>}
                 {[...new Set([...GROUP_TIMES, ...(head.class_time ? [head.class_time] : [])])].sort().map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </label>

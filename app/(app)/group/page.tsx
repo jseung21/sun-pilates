@@ -57,7 +57,8 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
       ? { time, names: forTime.names, tags: forTime.tags, planned: false, sessionId, own }
       : { time, names: [], tags: [], planned: true, sessionId, own };
   };
-  const wholeDay = (days ?? []).filter((d) => !d.class_time);
+  const wholeDay = (days ?? []).filter((d) => !d.class_time)
+    .sort((a, b) => String(a.session_date ?? "").localeCompare(String(b.session_date ?? "")) || a.id - b.id);
   const perSlot = (days ?? []).filter((d) => d.class_time);
   const blocks: { date: string | null; head: Row; members: Row[]; slots: Slot[] }[] = [];
   for (const d of wholeDay) {

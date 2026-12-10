@@ -93,7 +93,7 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
   return (
     <div className="gpanel">
       <div className="row" style={{ gap: 8 }}>
-        <form action={copy}><SubmitButton className="btn primary small" pendingText="새 수업 만드는 중…">{time ? `${time} 시간대로 복사하여 새 수업 생성` : "복사하여 새 수업 생성"}</SubmitButton></form>
+        <form action={copy}><SubmitButton className="btn primary small" pendingText="새 수업 만드는 중…">복사하여 신규 수업 생성</SubmitButton></form>
         <Link className="btn small" href={`/sessions/${slot.sessionId}`}>이 수업 열기·수정</Link>
         <span className="muted" style={{ fontSize: 13 }}>{time ? `오늘 날짜의 ${time} 수업 하나만 새로 만들고 편집 화면으로 이동합니다. 다른 시간대는 그대로입니다.` : "오늘 날짜의 새 그룹수업을 만들고 편집 화면으로 이동합니다."}</span>
       </div>
