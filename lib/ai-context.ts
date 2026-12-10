@@ -23,13 +23,15 @@ function renderLines(lines: LineRow[]): string {
   return out.join("\n");
 }
 
-function clip(s: string, max = 14000) {
+const BUDGET = Number(process.env.LLM_CONTEXT_CHARS || 6000);
+
+function clip(s: string, max = BUDGET) {
   return s.length > max ? s.slice(0, max) + "\n…(이하 생략)" : s;
 }
 
 async function memberSummary(sb: SB, memberId: number, recent = 6) {
   const { data: m } = await sb.from("members").select("name, kind, schedule, traits, direction, cautions, notes").eq("id", memberId).maybeSingle();
-  if (!m) return { label: "회원", text: "" };
+  if (!m) return { label: "회원", profile: "", history: "" };
   const { data: ss } = await sb.from("sessions").select("id, session_no, session_date, equipment, purpose")
     .eq("member_id", memberId).eq("kind", "personal").order("session_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).limit(recent);
   const ids = (ss ?? []).map((s) => s.id);
@@ -41,18 +43,26 @@ async function memberSummary(sb: SB, memberId: number, recent = 6) {
     renderLines((ls ?? []).filter((l) => l.session_id === s.id))).join("\n\n");
   return {
     label: m.name,
-    text:
+    profile:
       `회원: ${m.name} (${m.kind}) · 스케줄: ${m.schedule ?? "-"}\n` +
       `금기·주의: ${m.cautions ?? "(없음)"}\n` +
       `회원 특징:\n${m.traits ?? "-"}\n운동 방향:\n${m.direction ?? "-"}\n` +
-      (m.notes ? `참고:\n${m.notes}\n` : "") +
-      `\n최근 수업 ${ss?.length ?? 0}회 (최신순):\n${history}`,
+      (m.notes ? `참고:\n${m.notes}\n` : ""),
+    history: `최근 수업 ${ss?.length ?? 0}회 (최신순):\n${history}`,
   };
 }
 
-async function blockNames(sb: SB) {
-  const { data } = await sb.from("blocks").select("name").order("name").limit(300);
-  return (data ?? []).map((b) => b.name).join(" / ");
+async function blockNames(sb: SB, parts: string[] = [], maxChars = 1500) {
+  const { data } = await sb.from("blocks").select("name, body_part").order("name").limit(500);
+  const rows = data ?? [];
+  const hit = rows.filter((b) => parts.some((p) => p && (b.body_part ?? "").includes(p)));
+  const rest = rows.filter((b) => !hit.includes(b));
+  let out = "";
+  for (const b of [...hit, ...rest]) {
+    if (out.length + b.name.length + 3 > maxChars) break;
+    out += (out ? " / " : "") + b.name;
+  }
+  return out;
 }
 
 /** Build a text description of what is on the screen at `path`, read with the user's own session (RLS applies). */
@@ -68,22 +78,26 @@ export async function buildContext(path: string): Promise<{ label: string; text:
       `날짜: ${fmtDate(s.session_date)} · 회차: ${s.session_no ?? "-"} · 기구: ${s.equipment ?? "-"} · 목적: ${s.purpose ?? "-"} · 메모: ${s.memo ?? "-"}\n` +
       `저장된 시퀀스:\n${renderLines(lines ?? [])}\n`;
     let label = s.kind === "group" ? `그룹수업 ${fmtDate(s.session_date)}` : `${s.session_no ?? ""}회차`;
+    let history = "";
     if (s.member_id) {
-      const ms = await memberSummary(sb, s.member_id, 5);
+      const ms = await memberSummary(sb, s.member_id, 3);
       label = `${ms.label} ${s.session_no ?? ""}회차`;
-      text += `\n--- 이 회원 정보 ---\n${ms.text}\n`;
+      text += `\n--- 이 회원 정보 ---\n${ms.profile}`;
+      history = ms.history;
     }
     if (s.kind === "group") {
       const { data: att } = await sb.from("attendance").select("class_time, attendee").eq("session_id", s.id);
       text += `\n출석: ${(att ?? []).map((a) => `${a.class_time} ${a.attendee ?? ""}`).join(", ") || "기록 없음"}\n`;
     }
-    text += `\n블록 라이브러리 이름: ${await blockNames(sb)}`;
+    const parts = [...new Set((lines ?? []).map((l) => (l.body_part ?? "").split("/")[0].trim()).filter(Boolean))];
+    text += `\n블록 라이브러리(일부): ${await blockNames(sb, parts, 1200)}\n`;
+    if (history) text += `\n--- ${history}`;
     return { label, text: clip(text) };
   }
 
   if (seg[0] === "members" && seg[1] && seg[1] !== "new") {
-    const ms = await memberSummary(sb, Number(seg[1]), 10);
-    return { label: ms.label, text: clip(`화면: 회원 카드\n${ms.text}`) };
+    const ms = await memberSummary(sb, Number(seg[1]), 6);
+    return { label: ms.label, text: clip(`화면: 회원 카드\n${ms.profile}\n${ms.history}`) };
   }
 
   if (seg[0] === "members") {
@@ -103,12 +117,12 @@ export async function buildContext(path: string): Promise<{ label: string; text:
   }
 
   if (seg[0] === "blocks") {
-    return { label: "블록 라이브러리", text: clip(`화면: 블록 라이브러리\n블록 이름 목록: ${await blockNames(sb)}`) };
+    return { label: "블록 라이브러리", text: clip(`화면: 블록 라이브러리\n블록 이름 목록: ${await blockNames(sb, [], BUDGET - 100)}`) };
   }
 
   if (seg[0] === "group") {
     const today = todayKST();
-    const { data } = await sb.from("sessions").select("id, session_date, equipment, purpose").eq("kind", "group").lte("session_date", today).order("session_date", { ascending: false }).limit(8);
+    const { data } = await sb.from("sessions").select("id, session_date, equipment, purpose").eq("kind", "group").lte("session_date", today).order("session_date", { ascending: false }).limit(5);
     const ids = (data ?? []).map((d) => d.id);
     const { data: ls } = ids.length ? await sb.from("session_lines").select("session_id, block_order, body_part, line_type, step_no, content, note").in("session_id", ids).order("line_no") : { data: [] as (LineRow & { session_id: number })[] };
     return {
@@ -119,8 +133,8 @@ export async function buildContext(path: string): Promise<{ label: string; text:
   }
 
   if (seg[0] === "library") {
-    const { data } = await sb.from("exercise_usage").select("exercise, personal_count, group_count").order("personal_count", { ascending: false }).limit(150);
-    return { label: "동작 라이브러리", text: `화면: 동작 라이브러리 (사용 횟수 상위)\n` + (data ?? []).map((r) => `- ${r.exercise} (개인 ${r.personal_count}, 그룹 ${r.group_count})`).join("\n") };
+    const { data } = await sb.from("exercise_usage").select("exercise, personal_count, group_count").order("personal_count", { ascending: false }).limit(80);
+    return { label: "동작 라이브러리", text: clip(`화면: 동작 라이브러리 (사용 횟수 상위)\n` + (data ?? []).map((r) => `- ${r.exercise} (개인 ${r.personal_count}, 그룹 ${r.group_count})`).join("\n")) };
   }
 
   if (seg.length === 0) {

@@ -9,12 +9,18 @@
 - **그룹수업** — 월별 수업일, 오늘 그룹수업 시작(지난 시퀀스 복사)
 - **블록** — 동작 묶음 라이브러리(추가·수정·복제·삭제). 수업 기록에서 블록 이름 자동완성으로 불러오고, 불러온 블록을 고치면 "새 블록으로 저장"
 - **동작 라이브러리** — 기록에서 모은 동작별 사용 횟수
+- **AI 도우미** — 모든 화면 오른쪽 Drawer 챗. 현재 화면의 저장된 데이터를 함께 보내 답변
 - **엑셀 가져오기** — 정리한 엑셀 2개를 브라우저에서 읽어 DB에 저장 (파일은 서버·GitHub에 올라가지 않음)
 
 ## 환경변수 (Vercel · `.env.local`)
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+# AI 도우미 (기본: Groq 무료 티어, OpenAI 호환 API)
+LLM_API_KEY=gsk_...            # Groq API 키
+# LLM_MODEL=openai/gpt-oss-120b  # 선택
+# LLM_BASE_URL=https://api.groq.com/openai/v1  # 선택: 다른 OpenAI 호환 서비스
+# LLM_CONTEXT_CHARS=6000       # 선택: 화면 정보 최대 글자 수
 ```
 
 ## Supabase

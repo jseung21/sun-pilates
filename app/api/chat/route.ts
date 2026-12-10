@@ -12,13 +12,35 @@ const SYSTEM = `당신은 필라테스 강사의 수업 준비와 기록을 돕�
 [현재 화면] 데이터는 앱 데이터베이스에 저장된 내용입니다. 편집 중이지만 아직 저장하지 않은 변경은 들어 있지 않으니, 필요하면 저장 후 다시 물어보라고 안내하세요.
 
 답변 원칙
-- 한국어로, 짧고 바로 쓸 수 있게 답합니다. 휴대폰에서도 읽기 쉽게 목록을 짧게 씁니다.
+- 반드시 한국어로, 짧고 바로 쓸 수 있게 답합니다. 휴대폰에서도 읽기 쉽게 목록을 짧게 씁니다. 표는 쓰지 않습니다.
 - 강사의 기록 방식을 따릅니다: 스트레칭(*) → 블록 1, 2, 3 …, 블록마다 운동부위, 동작은 "1) 동작 > 이어지는 동작" 형식, 필요하면 기구·스프링·반복 수.
 - 회원의 금기·주의와 충돌하는 동작은 제안하지 않습니다. 화면의 시퀀스에 충돌하는 동작이 있으면 먼저 짚습니다.
 - 블록 라이브러리에 맞는 블록이 있으면 블록 이름을 그대로 적어, 수업 기록 화면의 "블록 이름" 칸에 바로 넣을 수 있게 합니다.
 - 회원의 지난 수업 흐름(부위·기구·목적)을 근거로 다음 수업을 제안할 때는 무엇을 근거로 했는지 한 줄로 밝힙니다.
 - 데이터에 없는 사실(회원 상태, 횟수, 날짜)은 지어내지 않습니다. 모르면 모른다고 합니다.
 - 진단이나 치료 판단은 하지 않습니다. 통증이 새로 생겼거나 병력 판단이 필요한 경우에는 의료진 확인을 권합니다.`;
+
+/** Provider settings. Default: Groq's free tier through its OpenAI-compatible API. */
+function provider() {
+  const key = process.env.LLM_API_KEY || process.env.GROQ_API_KEY;
+  if (key) {
+    return {
+      kind: "openai" as const,
+      key,
+      base: (process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
+      model: process.env.LLM_MODEL || "openai/gpt-oss-120b",
+    };
+  }
+  if (process.env.ANTHROPIC_API_KEY) return { kind: "anthropic" as const, model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5" };
+  return null;
+}
+
+function friendlyError(status: number, body: string) {
+  if (status === 429) return "무료 사용량 한도(분당·하루 요청 수)에 걸렸습니다. 1분쯤 뒤에 다시 물어봐 주세요.";
+  if (status === 413 || /context|too large|maximum/i.test(body)) return "보낼 내용이 무료 한도보다 큽니다. '새 대화'를 누르고 다시 물어봐 주세요.";
+  if (status === 401 || status === 403) return "AI API 키가 맞지 않습니다. Vercel 환경변수 LLM_API_KEY를 확인해 주세요.";
+  return `AI 응답 오류 (${status}): ${body.slice(0, 200)}`;
+}
 
 export async function POST(req: Request) {
   const supabase = await createClient();
@@ -28,44 +50,97 @@ export async function POST(req: Request) {
   const body = (await req.json()) as { path?: string; messages?: Msg[] };
   const messages = (body.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-    .slice(-20);
+    .slice(-8)
+    .map((m) => (m.role === "assistant" && m.content.length > 1500 ? { ...m, content: m.content.slice(0, 1500) + "…" } : m));
   if (!messages.length || messages[messages.length - 1].role !== "user") return new Response("질문이 비어 있습니다.", { status: 400 });
 
   const ctx = await buildContext(String(body.path ?? "/"));
-  if (!process.env.ANTHROPIC_API_KEY) {
+  const p = provider();
+  const headers = { "X-Context-Label": encodeURIComponent(ctx.label) };
+  if (!p) {
     return new Response(
-      `AI 도우미를 쓰려면 Vercel 환경변수에 ANTHROPIC_API_KEY를 넣고 다시 배포해야 합니다.\n(화면 정보는 준비됨: ${ctx.label}, ${ctx.text.length}자)`,
-      { status: 503, headers: { "X-Context-Label": encodeURIComponent(ctx.label) } },
+      `AI 도우미를 쓰려면 Vercel 환경변수에 LLM_API_KEY(Groq 무료 키)를 넣고 다시 배포해야 합니다.\n(화면 정보는 준비됨: ${ctx.label}, ${ctx.text.length}자)`,
+      { status: 503, headers },
     );
   }
-  const client = new Anthropic();
+  const screen = `[현재 화면]\n${ctx.text || "(이 화면에서 가져온 데이터 없음)"}`;
   const encoder = new TextEncoder();
 
+  if (p.kind === "anthropic") {
+    const client = new Anthropic();
+    const stream = new ReadableStream({
+      async start(controller) {
+        try {
+          const s = client.messages.stream({
+            model: p.model, max_tokens: 2000,
+            system: [{ type: "text", text: SYSTEM }, { type: "text", text: screen }],
+            messages,
+          });
+          for await (const ev of s) {
+            if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") controller.enqueue(encoder.encode(ev.delta.text));
+          }
+        } catch (e) {
+          const msg = e instanceof Anthropic.APIError ? friendlyError(e.status ?? 500, e.message) : e instanceof Error ? e.message : String(e);
+          controller.enqueue(encoder.encode(`\n\n[오류] ${msg}`));
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(stream, { headers: { ...headers, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+
+  // OpenAI-compatible chat completions (Groq by default)
+  const upstream = await fetch(`${p.base}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: p.model,
+      stream: true,
+      temperature: 0.4,
+      max_tokens: 1500,
+      ...(p.model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+      messages: [{ role: "system", content: `${SYSTEM}\n\n${screen}` }, ...messages],
+    }),
+  });
+  if (!upstream.ok || !upstream.body) {
+    const t = await upstream.text().catch(() => "");
+    return new Response(friendlyError(upstream.status, t), { status: 502, headers });
+  }
+
+  const reader = upstream.body.getReader();
+  const decoder = new TextDecoder();
   const stream = new ReadableStream({
     async start(controller) {
+      let buf = "";
       try {
-        const s = client.messages.stream({
-          model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-          max_tokens: 2000,
-          system: [
-            { type: "text", text: SYSTEM },
-            { type: "text", text: `[현재 화면]\n${ctx.text || "(이 화면에서 가져온 데이터 없음)"}` },
-          ],
-          messages,
-        });
-        for await (const ev of s) {
-          if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") controller.enqueue(encoder.encode(ev.delta.text));
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split("\n");
+          buf = lines.pop() ?? "";
+          for (const line of lines) {
+            const l = line.trim();
+            if (!l.startsWith("data:")) continue;
+            const data = l.slice(5).trim();
+            if (data === "[DONE]") continue;
+            try {
+              const j = JSON.parse(data);
+              const piece = j.choices?.[0]?.delta?.content;
+              if (piece) controller.enqueue(encoder.encode(piece));
+              if (j.error) controller.enqueue(encoder.encode(`\n\n[오류] ${j.error.message ?? "AI 응답 오류"}`));
+            } catch {
+              /* partial or non-JSON keep-alive line */
+            }
+          }
         }
       } catch (e) {
-        const msg = e instanceof Anthropic.APIError ? `${e.status ?? ""} ${e.message}` : e instanceof Error ? e.message : String(e);
-        controller.enqueue(encoder.encode(`\n\n[오류] AI 응답을 받지 못했습니다: ${msg}`));
+        controller.enqueue(encoder.encode(`\n\n[오류] ${e instanceof Error ? e.message : String(e)}`));
       } finally {
         controller.close();
       }
     },
   });
-
-  return new Response(stream, {
-    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Context-Label": encodeURIComponent(ctx.label) },
-  });
+  return new Response(stream, { headers: { ...headers, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
 }
