@@ -167,3 +167,25 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .people-input { flex: 1 1 180px; min-width: 120px; border: 0; outline: none; padding: 6px 4px; background: transparent; font: inherit; }
 .chip-x { border: 0; background: transparent; color: inherit; margin-left: 4px; padding: 0 2px; cursor: pointer; font-size: 11px; }
 .people-box:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+
+/* read-only lesson view */
+.sv-meta { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 15px; color: var(--ink-2); }
+.sv-meta strong { color: var(--ink); font-size: 16px; }
+.sv-meta .sv-k { color: var(--muted); font-size: 13px; margin-right: 4px; }
+.sv { display: flex; flex-direction: column; gap: 14px; }
+.sv-block { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px 14px; }
+.sv-block.stretch { background: #fbfaf7; }
+.sv-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.sv-head h3 { margin: 0; font-size: 17px; flex: 1 1 auto; }
+.sv-no { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; flex-shrink: 0; }
+.sv-block.stretch .sv-no { background: var(--accent-soft); color: var(--accent-ink); }
+.sv-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sv-move { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--line-soft); font-size: 16px; line-height: 1.55; }
+.sv-move:first-child, .sv-setup + .sv-move { border-top: 0; }
+.sv-step { color: var(--accent-ink); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.sv-arrow { color: var(--accent); font-weight: 700; margin: 0 6px; }
+.sv-move.hit { background: #fff6ea; border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+.sv-setup { display: flex; gap: 8px; align-items: baseline; padding: 4px 0 6px 40px; color: var(--ink-2); font-size: 14px; }
+.sv-tag { font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; flex-shrink: 0; }
+.sv-note { display: inline-block; margin-left: 10px; color: var(--muted); font-size: 13px; }
+.sv-people { display: flex; flex-wrap: wrap; gap: 6px; }

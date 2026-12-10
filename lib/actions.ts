@@ -1,6 +1,6 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
-import { todayKST } from "@/lib/util";
+import { todayKST, weekdayOf } from "@/lib/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -24,10 +24,12 @@ export async function startPersonalSession(memberId: number) {
     .eq("kind", "personal").eq("member_id", memberId).not("session_no", "is", null)
     .order("session_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false })
     .limit(1).maybeSingle();
+  const { data: slot } = await supabase.from("weekly_schedule").select("start_time")
+    .eq("member_id", memberId).eq("weekday", weekdayOf(todayKST())).order("start_time").limit(1).maybeSingle();
   const { data: created, error } = await supabase
     .from("sessions")
     .insert({
-      kind: "personal", member_id: memberId, session_date: todayKST(), status: "planned",
+      kind: "personal", member_id: memberId, session_date: todayKST(), class_time: slot?.start_time ?? null, status: "planned",
       session_no: (last?.session_no ?? 0) + 1, cycle_no: last?.cycle_no ?? 1,
       equipment: last?.equipment ?? null, purpose: last?.purpose ?? null,
     })
@@ -35,7 +37,7 @@ export async function startPersonalSession(memberId: number) {
   if (error) throw error;
   await copyLines(supabase, last?.id ?? null, created.id);
   revalidatePath("/");
-  redirect(`/sessions/${created.id}`);
+  redirect(`/sessions/${created.id}?edit=1`);
 }
 
 /** New group class day: today's date, copy of the latest group sequence. */
@@ -53,7 +55,7 @@ export async function startGroupSession() {
   if (error) throw error;
   await copyLines(supabase, last?.id ?? null, created.id);
   revalidatePath("/group");
-  redirect(`/sessions/${created.id}`);
+  redirect(`/sessions/${created.id}?edit=1`);
 }
 
 export async function saveMember(form: FormData) {
@@ -107,7 +109,7 @@ export async function copyGroupSession(fromId: number, time: string | null) {
   await copyLines(supabase, src.id, created.id);
   revalidatePath("/group");
   revalidatePath("/");
-  redirect(`/sessions/${created.id}?from=${src.id}`);
+  redirect(`/sessions/${created.id}?edit=1&from=${src.id}`);
 }
 
 /** Blank new group class (today's date, all time slots until a time is picked); opens it for editing. */
@@ -122,5 +124,5 @@ export async function createGroupSession() {
   if (error) throw error;
   revalidatePath("/group");
   revalidatePath("/");
-  redirect(`/sessions/${created.id}?new=1`);
+  redirect(`/sessions/${created.id}?edit=1&new=1`);
 }

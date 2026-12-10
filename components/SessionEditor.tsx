@@ -129,7 +129,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       session_no: head.session_no ? Number(head.session_no) : null,
       session_date: head.session_date || null,
       equipment: head.equipment || null, purpose: head.purpose || null, memo: head.memo || null,
-      ...(session.kind === "group" ? { class_time: head.class_time || null } : {}),
+      class_time: head.class_time || null,
       ...(done ? { status: "done" } : {}),
     }).eq("id", session.id);
     if (upd.error) { setStatus("error"); setErr(upd.error.message); return; }
@@ -158,6 +158,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       }
     }
     setStatus("saved");
+    if (done) { router.replace(`/sessions/${session.id}`); return; }
     router.refresh();
   }
 
@@ -199,6 +200,11 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             <label className="field" style={{ width: 90 }}>회차<input className="input" inputMode="numeric" value={head.session_no} onChange={(e) => { setHead({ ...head, session_no: e.target.value }); dirty(); }} /></label>
           )}
           <label className="field" style={{ width: 170 }}>날짜<input className="input" type="date" value={head.session_date} onChange={(e) => { setHead({ ...head, session_date: e.target.value }); dirty(); }} /></label>
+          {session.kind !== "group" && (
+            <label className="field" style={{ width: 140 }}>시간
+              <input className="input" type="time" step={600} value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }} />
+            </label>
+          )}
           {session.kind === "group" && (
             <label className="field" style={{ width: 140 }} >시간
               <select className="select" value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }}>
