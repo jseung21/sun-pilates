@@ -259,3 +259,8 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .sg-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sg-name a, .sg-top .chip, .sg-card form, .sg-card .btn { position: relative; z-index: 2; }
 .sg-name a:hover { text-decoration: underline; }
+
+/* drag & drop rescheduling */
+.sg-card[draggable="true"] { cursor: grab; }
+.sg-card.dragging { opacity: .45; }
+.sg-cell.drop-over { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }

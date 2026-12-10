@@ -1,5 +1,6 @@
 import SubmitButton from "@/components/SubmitButton";
 import SyncButton from "@/components/SyncButton";
+import ScheduleDnD from "@/components/ScheduleDnD";
 import Link from "next/link";
 import { Fragment } from "react";
 import { createClient } from "@/lib/supabase/server";
@@ -48,14 +49,10 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const fromStudio = lectures.length > 0;
   const lastSync = settings?.sm_last_sync_at ? new Date(settings.sm_last_sync_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
 
-  const personalSession = (memberId: number, date: string) => sessions.find((s) => s.kind === "personal" && s.member_id === memberId && s.session_date === date);
-  const groupSession = (date: string, time: string | null) =>
-    sessions.find((s) => s.kind === "group" && s.session_date === date && time && s.class_time === time) ??
-    sessions.find((s) => s.kind === "group" && s.session_date === date && !s.class_time);
 
   // one display row per lecture (from StudioMate), or per timetable slot when this week hasn't been fetched
-  type Row = { date: string; time: string; end: string | null; kind: "personal" | "group"; title: string; names: string[]; member: Member | null; count?: string; room?: string | null };
-  const rowsFor = (date: string): Row[] => {
+  type Row = { date: string; time: string; end: string | null; kind: "personal" | "group"; title: string; names: string[]; member: Member | null; count?: string; room?: string | null; session?: Sess };
+  const baseRows = (date: string): Row[] => {
     if (fromStudio) {
       return lectures.filter((l) => l.lecture_date === date).map((l) => {
         const names = (l.members ?? []).map((m) => m.name);
@@ -75,6 +72,33 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     if (groups.length) out.push({ date, time: groups[0].start_time, end: null, kind: "group", title: "그룹수업", names: [], member: null });
     for (const s of slots.filter((x) => !(x.kind === "그룹" || x.label === "그룹"))) {
       out.push({ date, time: s.start_time, end: null, kind: "personal", title: s.label, names: [s.label], member: s.member_id ? mById.get(s.member_id) ?? null : null });
+    }
+    return out.sort((a, b) => a.time.localeCompare(b.time));
+  };
+  // put the app's actual lessons on the grid: match them to the planned rows, and add any lesson that was moved or added elsewhere
+  const groupTimesOf = (date: string) => (sched ?? []).filter((x) => x.weekday === weekdayOf(date) && (x.kind === "그룹" || x.label === "그룹")).map((x) => x.start_time).sort();
+  const memberTimeOf = (memberId: number | null, date: string) => (sched ?? []).find((x) => x.member_id === memberId && x.weekday === weekdayOf(date))?.start_time;
+  const rowsFor = (date: string): Row[] => {
+    const pool = sessions.filter((x) => x.session_date === date);
+    const used = new Set<number>();
+    const out = baseRows(date).map((r) => {
+      const m = r.member;
+      const hit = r.kind === "personal"
+        ? (m ? pool.find((x) => !used.has(x.id) && x.kind === "personal" && x.member_id === m.id) : undefined)
+        : pool.find((x) => !used.has(x.id) && x.kind === "group" && x.class_time === r.time) ?? pool.find((x) => !used.has(x.id) && x.kind === "group" && !x.class_time);
+      if (!hit) return r;
+      used.add(hit.id);
+      return { ...r, session: hit, time: hit.class_time ?? r.time };
+    });
+    for (const x of pool) {
+      if (used.has(x.id)) continue;
+      const m = x.member_id ? mById.get(x.member_id) ?? null : null;
+      out.push({
+        date, end: null, session: x, member: m, names: m ? [m.name] : [],
+        kind: x.kind === "group" ? "group" : "personal",
+        title: x.kind === "group" ? "그룹수업" : m?.name ?? "회원",
+        time: x.class_time ?? (x.kind === "group" ? groupTimesOf(date)[0] : memberTimeOf(x.member_id, date)) ?? "09:00",
+      });
     }
     return out.sort((a, b) => a.time.localeCompare(b.time));
   };
@@ -118,13 +142,14 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
               {days.map((date) => {
                 const cell = (byDay.get(date) ?? []).filter((r) => hourOf(r.time) === h);
                 return (
-                  <div key={date + h} className={date === today ? "sg-cell today" : "sg-cell"} role="gridcell">
+                  <div key={date + h} className={date === today ? "sg-cell today" : "sg-cell"} role="gridcell" data-date={date} data-hour={h}>
                     {cell.map((r, i) => {
                       if (r.kind === "group") {
-                        const g = groupSession(r.date, fromStudio ? r.time : null);
+                        const g = r.session;
                         const create = createGroupSessionAt.bind(null, r.date, fromStudio ? r.time : null);
                         return (
-                          <div key={i} className={g ? "sg-card group clickable" : "sg-card group"} title={r.names.join(", ") || undefined}>
+                          <div key={i} className={g ? "sg-card group clickable" : "sg-card group"} title={r.names.join(", ") || undefined}
+                            {...(g ? { draggable: true, "data-session": g.id, "data-time": r.time, "data-whole": g.class_time ? "0" : "1", "data-label": `${fmtDate(r.date)} ${r.time} 그룹수업` } : {})}>
                             {g && <Link className="sg-cover" href={`/sessions/${g.id}${!g.class_time && fromStudio ? `?t=${r.time}` : ""}`} aria-label={`${r.time} 그룹수업 보기`} />}
                             <div className="sg-top"><span className="sg-time">{r.time}</span><span className="sg-kind">그룹</span>{r.count && <span className="sg-sub">{r.count}</span>}</div>
                             <div className="sg-name">{fromStudio ? r.title : "그룹수업"}</div>
@@ -134,10 +159,11 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                         );
                       }
                       const m = r.member;
-                      const done = m ? personalSession(m.id, r.date) : undefined;
+                      const done = r.session;
                       const startLesson = m ? startPersonalSession.bind(null, m.id, r.date, r.time) : null;
                       return (
-                        <div key={i} className={done ? "sg-card personal clickable" : "sg-card personal"}>
+                        <div key={i} className={done ? "sg-card personal clickable" : "sg-card personal"}
+                          {...(done ? { draggable: true, "data-session": done.id, "data-time": r.time, "data-whole": "0", "data-label": `${fmtDate(r.date)} ${r.time} ${r.title}` } : {})}>
                           {done && <Link className="sg-cover" href={`/sessions/${done.id}`} aria-label={`${r.time} ${r.title} 수업 보기`} />}
                           <div className="sg-top">
                             <span className="sg-time">{r.time}</span><span className="sg-kind">개인</span>
@@ -158,8 +184,9 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
           ))}
         </div>
       </div>
+      <ScheduleDnD />
       <div className="muted" style={{ fontSize: 12 }}>
-        <span className="sg-legend personal" /> 개인 <span className="sg-legend group" style={{ marginLeft: 10 }} /> 그룹 · "수업 생성"은 지난 회차(그룹은 빈 수업)로 그 날짜·시간 수업을 만듭니다. "주의"에 마우스를 올리면 금기·주의 내용이 보입니다.
+        <span className="sg-legend personal" /> 개인 <span className="sg-legend group" style={{ marginLeft: 10 }} /> 그룹 · "수업 생성"은 지난 회차(그룹은 빈 수업)로 그 날짜·시간 수업을 만듭니다. "주의"에 마우스를 올리면 금기·주의 내용이 보입니다. 만들어진 수업은 박스를 끌어 다른 날짜·시간 칸에 놓으면 일정이 바뀝니다.
       </div>
 
       {(reviewCount ?? 0) > 0 && (
