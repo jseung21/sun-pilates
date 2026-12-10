@@ -124,12 +124,12 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                         const g = groupSession(r.date, fromStudio ? r.time : null);
                         const create = createGroupSessionAt.bind(null, r.date, fromStudio ? r.time : null);
                         return (
-                          <div key={i} className="sg-card group" title={r.names.join(", ") || undefined}>
+                          <div key={i} className={g ? "sg-card group clickable" : "sg-card group"} title={r.names.join(", ") || undefined}>
+                            {g && <Link className="sg-cover" href={`/sessions/${g.id}${!g.class_time && fromStudio ? `?t=${r.time}` : ""}`} aria-label={`${r.time} 그룹수업 보기`} />}
                             <div className="sg-top"><span className="sg-time">{r.time}</span><span className="sg-kind">그룹</span>{r.count && <span className="sg-sub">{r.count}</span>}</div>
                             <div className="sg-name">{fromStudio ? r.title : "그룹수업"}</div>
                             {r.names.length > 0 && <div className="sg-sub sg-names">{r.names.join(", ")}</div>}
-                            {g ? <Link className="btn primary small" href={`/sessions/${g.id}${!g.class_time && fromStudio ? `?t=${r.time}` : ""}`}>수업 보기</Link>
-                              : <form action={create}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>}
+                            {!g && <form action={create}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>}
                           </div>
                         );
                       }
@@ -137,14 +137,15 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                       const done = m ? personalSession(m.id, r.date) : undefined;
                       const startLesson = m ? startPersonalSession.bind(null, m.id, r.date, r.time) : null;
                       return (
-                        <div key={i} className="sg-card personal">
+                        <div key={i} className={done ? "sg-card personal clickable" : "sg-card personal"}>
+                          {done && <Link className="sg-cover" href={`/sessions/${done.id}`} aria-label={`${r.time} ${r.title} 수업 보기`} />}
                           <div className="sg-top">
                             <span className="sg-time">{r.time}</span><span className="sg-kind">개인</span>
                             {m?.cautions && <span className="chip warn" title={m.cautions} style={{ padding: "1px 6px", fontSize: 11 }}>주의</span>}
                           </div>
                           <div className="sg-name">{m ? <Link href={`/members/${m.id}`}>{r.title}</Link> : r.title}</div>
                           <div className="sg-sub">{m ? (done ? `${done.session_no}회차` : `다음 ${(lastNo.get(m.id) ?? 0) + 1}회차`) : r.names.length ? "앱에 없는 회원" : ""}</div>
-                          {done ? <Link className="btn primary small" href={`/sessions/${done.id}`}>수업 보기</Link>
+                          {done ? null
                             : startLesson ? <form action={startLesson}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>
                             : r.names.length ? <Link className="btn small" href="/members/new">회원 추가</Link> : null}
                         </div>

@@ -250,3 +250,12 @@ table.tbl { width: 100%; border-collapse: collapse; }
 
 .btn.icon { width: 32px; padding: 0; justify-content: center; }
 .btn:disabled { opacity: .4; cursor: default; }
+
+/* whole schedule card opens the lesson; member name and buttons stay on top */
+.sg-card { position: relative; }
+.sg-cover { position: absolute; inset: 0; z-index: 1; border-radius: 8px; }
+.sg-card.clickable { cursor: pointer; transition: box-shadow .12s ease, transform .12s ease; }
+.sg-card.clickable:hover { box-shadow: 0 3px 10px rgba(31, 35, 40, .12); transform: translateY(-1px); }
+.sg-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sg-name a, .sg-top .chip, .sg-card form, .sg-card .btn { position: relative; z-index: 2; }
+.sg-name a:hover { text-decoration: underline; }
