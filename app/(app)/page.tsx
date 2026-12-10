@@ -76,18 +76,10 @@ export default async function Today() {
                   <span className="chip">그룹 {groupSlots.length}타임</span>
                   {groupToday || groupBySlot.size ? <span className="chip accent">시퀀스 있음</span> : <span className="chip warn">시퀀스 미작성</span>}
                 </div>
-                <div className="row" style={{ gap: 6 }}>
-                  {groupSlots.map((g) => {
-                    const own = groupBySlot.get(g.start_time);
-                    const target = own ?? groupToday;
-                    return target
-                      ? <Link key={g.start_time} className={own ? "chip accent" : "chip"} href={`/sessions/${target.id}`} title={own ? "이 시간 전용 수업" : "그날 공통 수업"}>{g.start_time}{own ? " 전용" : ""}</Link>
-                      : <span key={g.start_time} className="muted">{g.start_time}</span>;
-                  })}
-                </div>
+                <div className="muted">{groupSlots.map((g) => g.start_time).join(" · ")}</div>
                 <div className="row" style={{ gap: 8 }}>
                   {groupToday || groupBySlot.size ? (
-                    <Link className="btn primary small" href={`/sessions/${(groupToday ?? [...groupBySlot.values()][0]).id}`}>시퀀스·출석 열기</Link>
+                    <Link className="btn primary small" href={`/sessions/${(groupToday ?? [...groupBySlot.values()][0]).id}`}>수업 보기</Link>
                   ) : (
                     <form action={startGroupSession}><SubmitButton className="btn small">지난 그룹 시퀀스 복사해서 시작</SubmitButton></form>
                   )}
@@ -112,7 +104,7 @@ export default async function Today() {
                   {m?.cautions && <div className="warn"><strong>주의</strong> {m.cautions}</div>}
                   <div className="row" style={{ gap: 8 }}>
                     {done ? (
-                      <Link className="btn primary small" href={`/sessions/${done.id}`}>오늘 수업 보기</Link>
+                      <Link className="btn primary small" href={`/sessions/${done.id}`}>수업 보기</Link>
                     ) : start ? (
                       <form action={start}><SubmitButton className="btn primary small">지난 회차 복사해서 시작</SubmitButton></form>
                     ) : null}
