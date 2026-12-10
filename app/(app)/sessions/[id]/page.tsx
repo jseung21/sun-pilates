@@ -47,7 +47,6 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
   }
   const time = s.class_time ?? scheduled;
   const setNames: Record<number, string> = Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, v.name]));
-  const STATUS: Record<string, string> = { planned: "준비 중", done: "완료", cancelled: "취소" };
   const { data: copiedFrom } = from ? await supabase.from("sessions").select("id, session_date").eq("id", Number(from)).maybeSingle() : { data: null };
   let peopleNames: string[] = [];
   if (s.kind === "group") {
@@ -84,7 +83,6 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
           <span><span className="sv-k">시간</span><strong>{time ?? "미정"}</strong>{!s.class_time && scheduled && <span className="muted" style={{ fontSize: 12, marginLeft: 4 }}>(시간표)</span>}</span>
           {s.equipment && <span><span className="sv-k">기구</span>{s.equipment}</span>}
           {s.purpose && <span><span className="sv-k">목적</span>{s.purpose}</span>}
-          <span className={s.status === "done" ? "chip accent" : "chip"}>{STATUS[s.status] ?? s.status}</span>
           {s.memo && <span style={{ flexBasis: "100%" }}><span className="sv-k">메모</span>{s.memo}</span>}
           {s.kind === "group" && (
             <span style={{ flexBasis: "100%", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

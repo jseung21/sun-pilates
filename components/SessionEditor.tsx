@@ -314,7 +314,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 
       <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)" }}>
         <button type="button" className="btn primary" disabled={status === "saving"} onClick={() => save()}>저장</button>
-        {session.status !== "done" && <button type="button" className="btn" disabled={status === "saving"} onClick={() => save(true)}>저장하고 수업 완료</button>}
         <span className="muted">{status === "saving" ? "저장 중…" : status === "saved" ? "저장됨" : status === "error" ? "" : "저장 안 된 변경이 있을 수 있음"}</span>
         {err && <span className="err">{err}</span>}
       </div>
