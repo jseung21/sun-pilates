@@ -18,6 +18,14 @@ const toLine = (r: Partial<Raw>): Line => ({
 });
 
 type Att = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
+/** 을/를 by the last syllable (digits read in Korean). */
+function eulReul(word: string) {
+  const c = word.trim().slice(-1);
+  if (/[0-9]/.test(c)) return "013678".includes(c) ? "을" : "를";
+  const code = c.charCodeAt(0) - 0xac00;
+  if (code < 0 || code > 11171) return "을(를)";
+  return code % 28 ? "을" : "를";
+}
 const GROUP_TIMES = ["09:10", "10:10", "11:10", "12:10", "13:10", "14:10", "15:10"];
 
 export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [], label = "이 수업", back = "/" }: {
@@ -344,7 +352,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             onKeyDown={(e) => { if (e.key === "Escape" && !deleting) setAsk(null); }}>
             {ask === "save" && (<>
               <h3 id="ask-title">저장할까요?</h3>
-              <p>{label}의 날짜·시간·내용{session.kind === "group" ? "·참석 회원" : ""}을 지금 입력한 대로 저장합니다.</p>
+              <p>{label}의 날짜·시간·내용{session.kind === "group" ? "·참석 회원" : ""}{session.kind === "group" ? "을" : "을"} 지금 입력한 대로 저장합니다.</p>
               <div className="modal-actions">
                 <button type="button" className="btn" onClick={() => setAsk(null)}>계속 수정</button>
                 <button type="button" className="btn primary" autoFocus onClick={confirmSave}>저장</button>
@@ -359,8 +367,8 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
               </div>
             </>)}
             {ask === "delete" && (<>
-              <h3 id="ask-title">{label}을 삭제할까요?</h3>
-              <p>이 수업의 동작 시퀀스{session.kind === "group" ? "와 참석 회원 기록" : ""}이 함께 삭제되며, 되돌릴 수 없습니다.</p>
+              <h3 id="ask-title">{label}{eulReul(label)} 삭제할까요?</h3>
+              <p>{session.kind === "group" ? "이 수업의 동작 시퀀스와 참석 회원 기록이" : "이 수업의 동작 시퀀스가"} 함께 삭제되며, 되돌릴 수 없습니다.</p>
               <div className="modal-actions">
                 <button type="button" className="btn" autoFocus disabled={deleting} onClick={() => setAsk(null)}>취소</button>
                 <button type="button" className="btn danger solid" disabled={deleting} onClick={confirmDelete}>{deleting ? "삭제 중…" : "삭제"}</button>
