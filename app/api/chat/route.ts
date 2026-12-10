@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase/server";
 import { buildContext } from "@/lib/ai-context";
+import { KEY_ENV, MODELS, type ModelOption } from "@/lib/models";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -15,32 +16,49 @@ const SYSTEM = `당신은 필라테스 강사의 수업 준비와 기록을 돕�
 - 반드시 한국어로, 짧고 바로 쓸 수 있게 답합니다. 휴대폰에서도 읽기 쉽게 목록을 짧게 씁니다. 표는 쓰지 않습니다.
 - 강사의 기록 방식을 따릅니다: 스트레칭(*) → 동작 세트 1, 2, 3 …, 동작 세트마다 운동부위, 동작은 "1) 동작 > 이어지는 동작" 형식, 필요하면 기구·스프링·반복 수.
 - 회원의 금기·주의와 충돌하는 동작은 제안하지 않습니다. 화면의 시퀀스에 충돌하는 동작이 있으면 먼저 짚습니다.
-- 동작 세트 이름은 [현재 화면]의 "동작 세트 라이브러리" 목록에 글자 그대로 있는 이름만 "동작 세트 이름" 형식으로 인용합니다. 목록에 없는 동작 세트를 라이브러리 동작 세트가라고 하지 말고, 새로 제안하는 동작 세트는 "(새 동작 세트)"이라고 표시합니다.
+- 동작 세트 이름은 [현재 화면]의 "동작 세트 라이브러리" 목록에 글자 그대로 있는 이름만 "동작 세트 이름" 형식으로 인용합니다. 목록에 없는 동작 세트를 라이브러리에 있는 것처럼 말하지 말고, 새로 제안하는 동작 세트는 "(새 동작 세트)"라고 표시합니다.
 - 회차 번호는 [현재 화면]에 적힌 값만 씁니다. "다음 회차"는 화면에 적힌 다음 회차 번호를 그대로 씁니다.
 - 회원의 지난 수업 흐름(부위·기구·목적)을 근거로 다음 수업을 제안할 때는 무엇을 근거로 했는지 한 줄로 밝힙니다.
 - 데이터에 없는 사실(회원 상태, 횟수, 날짜)은 지어내지 않습니다. 모르면 모른다고 합니다.
 - 진단이나 치료 판단은 하지 않습니다. 통증이 새로 생겼거나 병력 판단이 필요한 경우에는 의료진 확인을 권합니다.`;
 
-/** Provider settings. Default: Groq's free tier through its OpenAI-compatible API. */
-function provider() {
-  const key = process.env.LLM_API_KEY || process.env.GROQ_API_KEY;
-  if (key) {
-    return {
-      kind: "openai" as const,
-      key,
-      base: (process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
-      model: process.env.LLM_MODEL || "openai/gpt-oss-120b",
-    };
-  }
-  if (process.env.ANTHROPIC_API_KEY) return { kind: "anthropic" as const, model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5" };
-  return null;
+function keyFor(p: ModelOption["provider"]) {
+  if (p === "groq") return process.env.LLM_API_KEY || process.env.GROQ_API_KEY || "";
+  if (p === "openai") return process.env.OPENAI_API_KEY || "";
+  return process.env.ANTHROPIC_API_KEY || "";
 }
 
-function friendlyError(status: number, body: string) {
-  if (status === 429) return "무료 사용량 한도(분당·하루 요청 수)에 걸렸습니다. 1분쯤 뒤에 다시 물어봐 주세요.";
-  if (status === 413 || /context|too large|maximum/i.test(body)) return "보낼 내용이 무료 한도보다 큽니다. '새 대화'를 누르고 다시 물어봐 주세요.";
-  if (status === 401 || status === 403) return "AI API 키가 맞지 않습니다. Vercel 환경변수 LLM_API_KEY를 확인해 주세요.";
+/** Resolve the picked model; fall back to the first usable one. Env overrides keep model ids changeable without code. */
+function resolve(id: string | undefined) {
+  const usable = MODELS.filter((m) => keyFor(m.provider));
+  const m = usable.find((x) => x.id === id) ?? usable[0];
+  if (!m) return null;
+  let model = m.model;
+  if (m.id === "free-gpt-oss" && process.env.LLM_MODEL) model = process.env.LLM_MODEL;
+  if (m.provider === "openai" && process.env.OPENAI_MODEL) model = process.env.OPENAI_MODEL;
+  const base = m.provider === "openai" ? "https://api.openai.com/v1"
+    : (process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, "");
+  return { ...m, model, key: keyFor(m.provider), base };
+}
+
+function friendlyError(status: number, body: string, m?: { provider: ModelOption["provider"]; label: string }) {
+  const env = m ? KEY_ENV[m.provider] : "LLM_API_KEY";
+  if (/insufficient_quota|credit balance|billing/i.test(body)) return `${m?.label ?? "AI"} 계정의 크레딧(결제 잔액)이 부족합니다. 해당 회사 콘솔에서 결제 수단·크레딧을 확인해 주세요.`;
+  if (status === 429) return m?.provider === "groq"
+    ? "무료 사용량 한도(분당·하루 요청 수)에 걸렸습니다. 1분쯤 뒤에 다시 묻거나 다른 모델을 골라 주세요."
+    : "요청이 너무 잦아 잠시 막혔습니다. 조금 뒤에 다시 물어봐 주세요.";
+  if (status === 413 || /context|too large|maximum/i.test(body)) return "보낼 내용이 모델 한도보다 큽니다. '새 대화'를 누르고 다시 물어봐 주세요.";
+  if (status === 401 || status === 403) return `AI API 키가 맞지 않습니다. Vercel 환경변수 ${env}를 확인해 주세요.`;
+  if (status === 404 || /model.*(not found|does not exist)|unknown model/i.test(body)) return `모델(${m?.label ?? ""})을 찾지 못했습니다. 모델 이름이 바뀌었을 수 있으니 알려 주세요.`;
   return `AI 응답 오류 (${status}): ${body.slice(0, 200)}`;
+}
+
+/** Model list for the picker: which ones have a key set. */
+export async function GET() {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getClaims();
+  if (!auth?.claims) return new Response("로그인이 필요합니다.", { status: 401 });
+  return Response.json(MODELS.map((m) => ({ id: m.id, label: m.label, group: m.group, note: m.note, available: !!keyFor(m.provider), keyEnv: KEY_ENV[m.provider] })));
 }
 
 export async function POST(req: Request) {
@@ -48,7 +66,7 @@ export async function POST(req: Request) {
   const { data: auth } = await supabase.auth.getClaims();
   if (!auth?.claims) return new Response("로그인이 필요합니다.", { status: 401 });
 
-  const body = (await req.json()) as { path?: string; messages?: Msg[] };
+  const body = (await req.json()) as { path?: string; messages?: Msg[]; model?: string };
   const messages = (body.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-8)
@@ -56,19 +74,20 @@ export async function POST(req: Request) {
   if (!messages.length || messages[messages.length - 1].role !== "user") return new Response("질문이 비어 있습니다.", { status: 400 });
 
   const ctx = await buildContext(String(body.path ?? "/"));
-  const p = provider();
-  const headers = { "X-Context-Label": encodeURIComponent(ctx.label) };
+  const p = resolve(body.model);
+  const headers: Record<string, string> = { "X-Context-Label": encodeURIComponent(ctx.label) };
+  if (p) headers["X-Model-Label"] = encodeURIComponent(p.label);
   if (!p) {
     return new Response(
-      `AI 도우미를 쓰려면 Vercel 환경변수에 LLM_API_KEY(Groq 무료 키)를 넣고 다시 배포해야 합니다.\n(화면 정보는 준비됨: ${ctx.label}, ${ctx.text.length}자)`,
+      `AI 도우미를 쓰려면 Vercel 환경변수에 API 키(무료: LLM_API_KEY, ChatGPT: OPENAI_API_KEY, Claude: ANTHROPIC_API_KEY)를 넣고 다시 배포해야 합니다.\n(화면 정보는 준비됨: ${ctx.label}, ${ctx.text.length}자)`,
       { status: 503, headers },
     );
   }
   const screen = `[현재 화면]\n${ctx.text || "(이 화면에서 가져온 데이터 없음)"}`;
   const encoder = new TextEncoder();
 
-  if (p.kind === "anthropic") {
-    const client = new Anthropic();
+  if (p.provider === "anthropic") {
+    const client = new Anthropic({ apiKey: p.key });
     const stream = new ReadableStream({
       async start(controller) {
         try {
@@ -81,7 +100,7 @@ export async function POST(req: Request) {
             if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") controller.enqueue(encoder.encode(ev.delta.text));
           }
         } catch (e) {
-          const msg = e instanceof Anthropic.APIError ? friendlyError(e.status ?? 500, e.message) : e instanceof Error ? e.message : String(e);
+          const msg = e instanceof Anthropic.APIError ? friendlyError(e.status ?? 500, e.message, p) : e instanceof Error ? e.message : String(e);
           controller.enqueue(encoder.encode(`\n\n[오류] ${msg}`));
         } finally {
           controller.close();
@@ -91,22 +110,22 @@ export async function POST(req: Request) {
     return new Response(stream, { headers: { ...headers, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }
 
-  // OpenAI-compatible chat completions (Groq by default)
+  // OpenAI-compatible chat completions (Groq free tier or OpenAI)
   const upstream = await fetch(`${p.base}/chat/completions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: p.model,
       stream: true,
-      temperature: 0.4,
-      max_tokens: 1500,
-      ...(p.model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+      ...(p.provider === "openai"
+        ? { max_completion_tokens: 4000, reasoning_effort: "low" }
+        : { temperature: 0.4, max_tokens: 1500, ...(p.model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}) }),
       messages: [{ role: "system", content: `${SYSTEM}\n\n${screen}` }, ...messages],
     }),
   });
   if (!upstream.ok || !upstream.body) {
     const t = await upstream.text().catch(() => "");
-    return new Response(friendlyError(upstream.status, t), { status: 502, headers });
+    return new Response(friendlyError(upstream.status, t, p), { status: 502, headers });
   }
 
   const reader = upstream.body.getReader();

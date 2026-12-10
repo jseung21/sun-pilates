@@ -16,8 +16,11 @@
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-# AI 도우미 (기본: Groq 무료 티어, OpenAI 호환 API)
-LLM_API_KEY=gsk_...            # Groq API 키
+# AI 도우미 — 키가 있는 모델만 도우미 화면에서 고를 수 있음 (모델 목록: lib/models.ts)
+LLM_API_KEY=gsk_...            # 무료 모델 (Groq)
+# OPENAI_API_KEY=sk-...        # ChatGPT (사용량 과금)
+# ANTHROPIC_API_KEY=sk-ant-... # Claude (사용량 과금)
+# OPENAI_MODEL=gpt-6.2-sol     # 선택: ChatGPT 모델 이름 바꾸기
 # LLM_MODEL=openai/gpt-oss-120b  # 선택
 # LLM_BASE_URL=https://api.groq.com/openai/v1  # 선택: 다른 OpenAI 호환 서비스
 # LLM_CONTEXT_CHARS=6000       # 선택: 화면 정보 최대 글자 수

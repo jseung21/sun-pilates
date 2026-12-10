@@ -130,3 +130,6 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .skel { border-radius: 12px; background: linear-gradient(90deg, #ecebe6 25%, #f3f2ee 50%, #ecebe6 75%); background-size: 200% 100%; animation: skel 1.2s ease-in-out infinite; }
 @keyframes skel { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .nav-progress::after { animation-duration: 2.5s; } .skel { animation: none; } }
+
+.ai-model { padding: 8px 16px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.ai-model select { padding: 6px 8px; font-size: 14px; }

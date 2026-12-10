@@ -2,7 +2,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
-type Msg = { role: "user" | "assistant"; content: string; label?: string };
+type Msg = { role: "user" | "assistant"; content: string; label?: string; model?: string };
+type ModelInfo = { id: string; label: string; group: string; note: string; available: boolean; keyEnv: string };
+const MODEL_KEY = "sp-ai-model";
 
 function suggestionsFor(path: string): string[] {
   if (path.startsWith("/sessions/")) return ["이 수업 시퀀스 검토해 줘", "금기·주의와 부딪히는 동작이 있어?", "지난 수업 흐름을 보고 다음 회차 시퀀스 제안해 줘", "이 동작 세트 대신 쓸 만한 동작 세트 추천해 줘"];
@@ -47,6 +49,25 @@ export default function ChatDrawer() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [model, setModel] = useState("");
+
+  useEffect(() => {
+    if (!open || models.length) return;
+    fetch("/api/chat").then((r) => (r.ok ? r.json() : [])).then((list: ModelInfo[]) => {
+      setModels(list);
+      let saved = "";
+      try { saved = localStorage.getItem(MODEL_KEY) ?? ""; } catch { /* storage unavailable */ }
+      const ok = list.find((m) => m.id === saved && m.available) ?? list.find((m) => m.available);
+      if (ok) setModel(ok.id);
+    }).catch(() => {});
+  }, [open, models.length]);
+
+  function pickModel(id: string) {
+    setModel(id);
+    try { localStorage.setItem(MODEL_KEY, id); } catch { /* ignore */ }
+  }
+  const current = models.find((m) => m.id === model);
 
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight }); }, [msgs, open]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 250); }, [open]);
@@ -64,11 +85,12 @@ export default function ChatDrawer() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path, messages: history.map(({ role, content }) => ({ role, content })) }),
+        body: JSON.stringify({ path, model, messages: history.map(({ role, content }) => ({ role, content })) }),
         signal: ac.signal,
       });
       const lbl = decodeURIComponent(res.headers.get("X-Context-Label") ?? "");
       if (lbl) setLabel(lbl);
+      const used = decodeURIComponent(res.headers.get("X-Model-Label") ?? "");
       if (!res.ok || !res.body) {
         const t = await res.text();
         setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: t || `오류 (${res.status})` }]);
@@ -81,7 +103,7 @@ export default function ChatDrawer() {
         const { value, done } = await reader.read();
         if (done) break;
         acc += dec.decode(value, { stream: true });
-        setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: acc, label: lbl }]);
+        setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: acc, label: lbl, model: used }]);
       }
     } catch (e) {
       if ((e as Error).name !== "AbortError") setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: "응답을 받지 못했습니다. 다시 시도해 주세요." }]);
@@ -110,6 +132,31 @@ export default function ChatDrawer() {
           <button type="button" className="btn small" aria-label="닫기" onClick={() => setOpen(false)}>✕</button>
         </header>
 
+        {models.length > 0 && (
+          <div className="ai-model">
+            <label className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+              <span className="muted" style={{ whiteSpace: "nowrap" }}>AI 모델</span>
+              <select className="input" value={model} onChange={(e) => pickModel(e.target.value)} disabled={busy} aria-label="AI 모델 선택" style={{ flex: 1, minWidth: 0 }}>
+                {[...new Set(models.map((m) => m.group))].map((g) => (
+                  <optgroup key={g} label={g}>
+                    {models.filter((m) => m.group === g).map((m) => (
+                      <option key={m.id} value={m.id} disabled={!m.available}>{m.label}{m.available ? "" : " — 키 미등록"}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            {current && <div className="muted" style={{ fontSize: 12 }}>{current.note}</div>}
+            {models.some((m) => !m.available) && (
+              <details style={{ fontSize: 12 }} className="muted">
+                <summary style={{ cursor: "pointer" }}>다른 모델을 켜려면</summary>
+                Vercel 환경변수에 키를 넣고 다시 배포하면 선택할 수 있습니다:{" "}
+                {[...new Set(models.filter((m) => !m.available).map((m) => m.keyEnv))].join(", ")}
+              </details>
+            )}
+          </div>
+        )}
+
         <div className="ai-list" ref={listRef}>
           {msgs.length === 0 && (
             <div className="muted" style={{ padding: "8px 2px 4px" }}>
@@ -120,7 +167,10 @@ export default function ChatDrawer() {
             <div key={i} className={m.role === "user" ? "ai-msg me" : "ai-msg bot"}>
               {m.role === "assistant" && !m.content ? <span className="muted">생각하는 중…</span> : m.role === "assistant" ? <Rich text={m.content} /> : m.content}
               {m.role === "assistant" && m.content && !(busy && i === msgs.length - 1) && (
-                <button type="button" className="ai-copy" onClick={() => navigator.clipboard?.writeText(m.content)}>복사</button>
+                <div className="row" style={{ gap: 8, marginTop: 6 }}>
+                  {m.model && <span className="muted" style={{ fontSize: 11, flex: 1 }}>{m.model}</span>}
+                  <button type="button" className="ai-copy" style={{ marginTop: 0 }} onClick={() => navigator.clipboard?.writeText(m.content)}>복사</button>
+                </div>
               )}
             </div>
           ))}
