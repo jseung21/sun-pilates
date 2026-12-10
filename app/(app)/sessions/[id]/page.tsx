@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import SessionEditor from "@/components/SessionEditor";
 import SessionView from "@/components/SessionView";
 import PastLessonsDrawer from "@/components/PastLessonsDrawer";
+import DeleteSessionButton from "@/components/DeleteSessionButton";
 import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
@@ -68,6 +69,10 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         <h1 style={{ flex: "1 1 280px" }}>{title}{editing && <span className="muted" style={{ fontSize: 15, fontWeight: 500, marginLeft: 10 }}>수정 중</span>}</h1>
         {prev && <Link className="btn small" href={`/sessions/${prev.id}`}>이전 회차 ({fmtDate(prev.session_date)})</Link>}
         {!editing && <Link className="btn primary" href={`/sessions/${s.id}?edit=1${slot ? `&t=${slot}` : ""}`}>수정</Link>}
+        {!editing && (
+          <DeleteSessionButton id={s.id} back={back} group={s.kind === "group"}
+            label={member ? `${member.name} ${s.session_no ?? ""}회차 · ${fmtDate(s.session_date)}` : `${fmtDate(s.session_date)} 그룹수업${s.class_time ? ` ${s.class_time}` : slot ? " (그날 공통 수업 전체)" : ""}`} />
+        )}
       </header>
       {!editing && (
         <section className="card sv-meta">

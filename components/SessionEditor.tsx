@@ -382,8 +382,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)", zIndex: 5 }}>
         <button type="button" className="btn primary" disabled={status === "saving"} onClick={() => setAsk("save")}>{status === "saving" ? "저장 중…" : "저장"}</button>
         <button type="button" className="btn" onClick={() => (changed ? setAsk("cancel") : router.push(view))}>취소</button>
-        <span aria-hidden style={{ width: 1, alignSelf: "stretch", background: "var(--line)", margin: "0 8px" }} />
-        <button type="button" className="btn danger" onClick={() => setAsk("delete")}>삭제</button>
         <span className="muted" style={{ marginLeft: 8 }}>{toast || (status === "saved" ? "저장됨" : changed ? "저장하지 않은 변경이 있습니다" : "")}</span>
         {err && <span className="err">{err}</span>}
       </div>
