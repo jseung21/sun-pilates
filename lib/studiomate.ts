@@ -66,6 +66,9 @@ export async function saveLectures(sb: SupabaseClient, lectures: SmLecture[], st
     const ins = await sb.from("external_lectures").insert(lectures.map((l) => ({ ...l, source: "studiomate" })));
     if (ins.error) throw new Error(ins.error.message);
   }
+  // StudioMate wins: slots taken off the schedule in the app (deleted lesson / 지우기) come back for the fetched dates
+  const unhide = await sb.from("schedule_hidden").delete().gte("slot_date", start).lte("slot_date", end);
+  if (unhide.error) throw new Error(unhide.error.message);
   let applied = 0;
   const groups = lectures.filter((l) => l.kind === "group");
   if (groups.length) {

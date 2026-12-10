@@ -23,7 +23,7 @@ export default function HideSlotButton({ date, time, kind, memberId, label }: { 
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="hide-title" onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => { if (e.key === "Escape" && !busy) setOpen(false); }}>
             <h3 id="hide-title">이 일정을 스케줄에서 지울까요?</h3>
-            <p><strong>{label}</strong><br /><span className="muted" style={{ fontSize: 13 }}>앱의 스케줄에서만 지워지고, 스튜디오메이트 일정은 바뀌지 않습니다.</span></p>
+            <p><strong>{label}</strong><br /><span className="muted" style={{ fontSize: 13 }}>앱의 스케줄에서만 지워집니다. 스튜디오메이트에서 일정을 다시 받아오면 그쪽에 있는 일정은 다시 나타납니다.</span></p>
             {err && <p className="err">{err}</p>}
             <div className="modal-actions">
               <button type="button" className="btn" autoFocus disabled={busy} onClick={() => setOpen(false)}>취소</button>

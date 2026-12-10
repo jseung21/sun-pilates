@@ -21,7 +21,7 @@ export default function DeleteSessionButton({ id, back, label, group, slot }: { 
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="del-title" onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => { if (e.key === "Escape" && !busy) setOpen(false); }}>
             <h3 id="del-title">이 수업을 삭제할까요?</h3>
-            <p><strong>{label}</strong><br />{group ? "이 수업의 동작 시퀀스와 참석 회원 기록이" : "이 수업의 동작 시퀀스가"} 함께 삭제되며, 되돌릴 수 없습니다. 스케줄의 이 일정도 함께 지워집니다.</p>
+            <p><strong>{label}</strong><br />{group ? "이 수업의 동작 시퀀스와 참석 회원 기록이" : "이 수업의 동작 시퀀스가"} 함께 삭제되며, 되돌릴 수 없습니다. 스케줄의 이 일정도 함께 지워집니다(스튜디오메이트에서 다시 받아오면 그쪽 일정이 다시 나타납니다).</p>
             {err && <p className="err">{err}</p>}
             <div className="modal-actions">
               <button type="button" className="btn" autoFocus disabled={busy} onClick={() => setOpen(false)}>취소</button>
