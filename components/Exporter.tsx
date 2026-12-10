@@ -22,7 +22,6 @@ const SHEETS = [
 const MAX_CELL = 32000; // Excel limit is 32,767 characters per cell
 const clip = (v: unknown) => (typeof v === "string" && v.length > MAX_CELL ? v.slice(0, MAX_CELL) + " …(잘림)" : v ?? "");
 const day = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : "");
-const STATUS: Record<string, string> = { planned: "예정", done: "완료", cancelled: "취소" };
 
 export default function Exporter() {
   const [busy, setBusy] = useState(false);
@@ -84,12 +83,12 @@ export default function Exporter() {
         })),
         개인수업: sessions.filter((s) => s.kind === "personal").sort((a, b) => (memberName.get(a.member_id) ?? "").localeCompare(memberName.get(b.member_id) ?? "", "ko") || (a.session_no ?? 0) - (b.session_no ?? 0) || byDate(a, b)).map((s) => ({
           수업ID: s.id, 회원ID: s.member_id, 회원: memberName.get(s.member_id) ?? "", 등록차수: s.cycle_no, 회차: s.session_no, 날짜: day(s.session_date),
-          요일: s.session_date ? weekdayOf(s.session_date) : "", 상태: STATUS[s.status] ?? s.status, 기구: s.equipment, 목적: s.purpose, 메모: s.memo,
+          요일: s.session_date ? weekdayOf(s.session_date) : "", 기구: s.equipment, 목적: s.purpose, 메모: s.memo,
           확인필요: s.needs_review, 원본표기: s.date_raw,
         })),
         그룹수업: sessions.filter((s) => s.kind !== "personal").sort((a, b) => a.kind.localeCompare(b.kind) || byDate(a, b)).map((s) => ({
           수업ID: s.id, 구분: kindKo(s.kind), 제목: s.title, 날짜: day(s.session_date), 요일: s.session_date ? weekdayOf(s.session_date) : "", 시간: s.class_time ?? "전체",
-          상태: STATUS[s.status] ?? s.status, 기구: s.equipment, 목적: s.purpose, 메모: s.memo, 출석인원: attendCount.get(s.id) ?? 0,
+          기구: s.equipment, 목적: s.purpose, 메모: s.memo, 출석인원: attendCount.get(s.id) ?? 0,
           확인필요: s.needs_review, 원본표기: s.date_raw,
         })),
         수업동작: [...lines].sort((a, b) => {

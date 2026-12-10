@@ -96,7 +96,6 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
                   <span style={{ flex: "1 1 200px", fontSize: 14, color: "var(--ink-2)" }}>{s.equipment ?? ""}{s.purpose ? ` · ${s.purpose}` : ""}</span>
                   <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                     {[...(partsBySession.get(s.id) ?? [])].slice(0, 3).map((p) => <span key={p} className="chip">{p}</span>)}
-                    {s.status === "planned" && <span className="chip warn">작성 중</span>}
                   </span>
                 </Link>
               ))}
