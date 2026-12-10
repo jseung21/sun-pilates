@@ -53,12 +53,35 @@ function friendlyError(status: number, body: string, m?: { provider: ModelOption
   return `AI 응답 오류 (${status}): ${body.slice(0, 200)}`;
 }
 
-/** Model list for the picker: which ones have a key set. */
+/** Model ids the free provider currently serves (cached per server instance for an hour). */
+let groqCache: { at: number; ids: Set<string> } | null = null;
+async function groqModels(): Promise<Set<string> | null> {
+  const key = keyFor("groq");
+  if (!key) return null;
+  if (groqCache && Date.now() - groqCache.at < 3600_000) return groqCache.ids;
+  try {
+    const base = (process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, "");
+    const r = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { data?: { id: string }[] };
+    groqCache = { at: Date.now(), ids: new Set((j.data ?? []).map((x) => x.id)) };
+    return groqCache.ids;
+  } catch {
+    return null;
+  }
+}
+
+/** Model list for the picker: which ones have a key set (and, for the free provider, are still served). */
 export async function GET() {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
   if (!auth?.claims) return new Response("로그인이 필요합니다.", { status: 401 });
-  return Response.json(MODELS.map((m) => ({ id: m.id, label: m.label, group: m.group, note: m.note, available: !!keyFor(m.provider), keyEnv: KEY_ENV[m.provider] })));
+  const served = await groqModels();
+  return Response.json(MODELS.map((m) => {
+    const hasKey = !!keyFor(m.provider);
+    const gone = m.provider === "groq" && served !== null && !served.has(resolve(m.id)?.model ?? m.model);
+    return { id: m.id, label: m.label, group: m.group, note: gone ? "지금은 제공되지 않는 모델" : m.note, available: hasKey && !gone, keyEnv: KEY_ENV[m.provider] };
+  }));
 }
 
 export async function POST(req: Request) {
