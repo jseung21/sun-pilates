@@ -16,8 +16,12 @@ const toLine = (r: Partial<Raw>): Line => ({
   line_type: r.line_type ?? "동작", step_no: r.step_no ?? null, content: r.content ?? "", note: r.note ?? "", src: r.source_block_id ?? null,
 });
 
-export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel }: {
+type Att = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
+const GROUP_TIMES = ["09:10", "10:10", "11:10", "12:10", "13:10"];
+
+export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [] }: {
   session: Session; initialLines: Raw[]; forbidden: string[]; names: string[]; blocks: BlockMeta[]; sources: SourceInfo; originLabel: string;
+  attendance?: Att[]; peopleNames?: string[];
 }) {
   const router = useRouter();
   const [head, setHead] = useState({
@@ -25,6 +29,20 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     equipment: session.equipment ?? "", purpose: session.purpose ?? "", memo: session.memo ?? "",
   });
   const [lines, setLines] = useState<Line[]>(() => initialLines.map(toLine));
+  // group class: attendees for this class's time (rows recorded under other times are kept as they are)
+  const sameTime = (a: Att) => (a.class_time ?? "") === (session.class_time ?? "");
+  const [attendees, setAttendees] = useState<string[]>(() => attendance.filter((a) => sameTime(a) && a.attendee).map((a) => a.attendee as string));
+  const [personDraft, setPersonDraft] = useState("");
+  const otherTimes = [...attendance.filter((a) => !sameTime(a) && a.attendee).reduce((m, a) => {
+    const t = a.class_time ?? "시간 미정"; m.set(t, [...(m.get(t) ?? []), a.attendee as string]); return m;
+  }, new Map<string, string[]>()).entries()].sort(([a], [b]) => a.localeCompare(b));
+  const addPeople = (text: string) => {
+    const names = text.split(/[,，、/]+/).map((x) => x.trim()).filter(Boolean);
+    if (!names.length) return;
+    setAttendees((cur) => [...cur, ...names.filter((n) => !cur.includes(n))]);
+    setPersonDraft("");
+    dirty();
+  };
   const [blocks, setBlocks] = useState<BlockMeta[]>(initialBlocks);
   const [sources, setSources] = useState<SourceInfo>(initialSources);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -128,6 +146,17 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       const ins = await supabase.from("session_lines").insert(rows);
       if (ins.error) { setStatus("error"); setErr(ins.error.message); return; }
     }
+    if (session.kind === "group") {
+      const tagOf = new Map(attendance.filter(sameTime).map((a) => [a.attendee ?? "", a.tag]));
+      let delq = supabase.from("attendance").delete().eq("session_id", session.id);
+      delq = session.class_time ? delq.eq("class_time", session.class_time) : delq.is("class_time", null);
+      const da = await delq;
+      if (da.error) { setStatus("error"); setErr(da.error.message); return; }
+      if (attendees.length) {
+        const ia = await supabase.from("attendance").insert(attendees.map((n) => ({ session_id: session.id, class_time: head.class_time || null, attendee: n, tag: tagOf.get(n) ?? null })));
+        if (ia.error) { setStatus("error"); setErr(ia.error.message); return; }
+      }
+    }
     setStatus("saved");
     router.refresh();
   }
@@ -171,8 +200,11 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
           )}
           <label className="field" style={{ width: 170 }}>날짜<input className="input" type="date" value={head.session_date} onChange={(e) => { setHead({ ...head, session_date: e.target.value }); dirty(); }} /></label>
           {session.kind === "group" && (
-            <label className="field" style={{ width: 130 }} title="비우면 그날 모든 시간대에 쓰는 수업">시간
-              <input className="input" type="time" value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }} />
+            <label className="field" style={{ width: 140 }} title="'전체 시간대'는 그날 모든 시간대에 쓰는 수업">시간
+              <select className="select" value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }}>
+                <option value="">전체 시간대</option>
+                {[...new Set([...GROUP_TIMES, ...(head.class_time ? [head.class_time] : [])])].sort().map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
             </label>
           )}
           <label className="field" style={{ flex: "1 1 220px" }}>기구<input className="input" value={head.equipment} onChange={(e) => { setHead({ ...head, equipment: e.target.value }); dirty(); }} placeholder="예: 캐딜락 / 리포머" /></label>
@@ -181,6 +213,29 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
           <label className="field" style={{ flex: "2 1 260px" }}>목적<input className="input" value={head.purpose} onChange={(e) => { setHead({ ...head, purpose: e.target.value }); dirty(); }} /></label>
           <label className="field" style={{ flex: "1 1 160px" }}>메모<input className="input" value={head.memo} onChange={(e) => { setHead({ ...head, memo: e.target.value }); dirty(); }} placeholder="결석, 컨디션 등" /></label>
         </div>
+        {session.kind === "group" && (
+          <div className="field">
+            <span>참석 회원 <span className="muted" style={{ fontWeight: 400 }}>{attendees.length}명{head.class_time ? ` · ${head.class_time}` : ""}</span></span>
+            <datalist id="people-names">{peopleNames.map((n) => <option key={n} value={n} />)}</datalist>
+            <div className="people-box">
+              {attendees.map((n) => (
+                <span key={n} className="chip accent">
+                  {n}
+                  <button type="button" className="chip-x" aria-label={`${n} 빼기`} onClick={() => { setAttendees((cur) => cur.filter((x) => x !== n)); dirty(); }}>✕</button>
+                </span>
+              ))}
+              <input className="people-input" list="people-names" value={personDraft} placeholder={attendees.length ? "이름 추가" : "회원 이름 입력 (Enter로 추가, 여러 명은 쉼표)"} aria-label="참석 회원 추가"
+                onChange={(e) => setPersonDraft(e.target.value)}
+                onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && !e.nativeEvent.isComposing) { e.preventDefault(); addPeople(personDraft); } }}
+                onBlur={() => personDraft.trim() && addPeople(personDraft)} />
+            </div>
+            {otherTimes.length > 0 && (
+              <div className="muted" style={{ fontSize: 12 }}>
+                다른 시간대 기존 출석(그대로 유지): {otherTimes.map(([t, ns]) => `${t} ${ns.join(", ")}`).join(" · ")}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {flagged > 0 && <div className="warn">이 회원의 금기·주의에 걸리는 동작이 {flagged}개 있습니다. 주황색 칸을 확인하세요.</div>}

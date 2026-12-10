@@ -3,14 +3,13 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { deleteSession } from "@/lib/actions";
 import SessionEditor from "@/components/SessionEditor";
-import Attendance from "@/components/Attendance";
 import { blockSignature, fmtDate, forbiddenWords } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
-export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
+export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; new?: string }> }) {
   const { id } = await params;
-  const { from } = await searchParams;
+  const { from, new: isNew } = await searchParams;
   const supabase = await createClient();
   const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
   if (!s) notFound();
@@ -34,6 +33,14 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
     }
   }
   const { data: copiedFrom } = from ? await supabase.from("sessions").select("id, session_date").eq("id", Number(from)).maybeSingle() : { data: null };
+  let peopleNames: string[] = [];
+  if (s.kind === "group") {
+    const [{ data: ms }, { data: past }] = await Promise.all([
+      supabase.from("members").select("name").order("name"),
+      supabase.from("attendance").select("attendee").not("attendee", "is", null).order("id", { ascending: false }).limit(5000),
+    ]);
+    peopleNames = [...new Set([...(ms ?? []).map((m) => m.name), ...(past ?? []).map((a) => a.attendee as string)])].filter(Boolean);
+  }
   const back = member ? `/members/${member.id}` : s.kind === "group" ? "/group" : "/library";
   const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}${s.class_time ? ` ${s.class_time}` : ""}` : s.title ?? "템플릿";
 
@@ -48,6 +55,11 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
           <button className="btn small">이 기록 삭제</button>
         </form>
       </header>
+      {isNew && s.kind === "group" && (
+        <div className="warn" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>
+          <strong>신규 그룹수업</strong> — 날짜·시간을 고르고, 참석 회원과 동작 세트를 넣은 뒤 저장하세요.
+        </div>
+      )}
       {copiedFrom && (
         <div className="warn" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>
           <strong>새 그룹수업</strong> — <Link href={`/sessions/${copiedFrom.id}`}>{fmtDate(copiedFrom.session_date)} 수업</Link>의 시퀀스를 복사해 오늘 날짜{s.class_time ? ` ${s.class_time} 시간대` : ""} 수업으로 만들었습니다. 날짜·시간·기구·목적과 동작을 확인하고 저장하세요.
@@ -64,18 +76,21 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
             blocks={blocks ?? []}
             sources={sources}
             originLabel={`${title} (${s.session_date ?? ""})`}
+            attendance={att ?? []}
+            peopleNames={peopleNames}
           />
         </div>
+        {member && (
         <aside className="col-1" style={{ flex: "1 1 260px", maxWidth: 360 }}>
-          {member && (
+          {(
             <>
               {member.cautions && <div className="warn"><strong>금기 · 주의</strong>{"\n"}{member.cautions}</div>}
               <section className="card"><h2>회원 특징</h2><div style={{ whiteSpace: "pre-line", fontSize: 13, color: "var(--ink-2)" }}>{member.traits || "—"}</div></section>
               <section className="card"><h2>운동 방향</h2><div style={{ whiteSpace: "pre-line", fontSize: 13, color: "var(--ink-2)" }}>{member.direction || "—"}</div></section>
             </>
           )}
-          {s.kind === "group" && <Attendance sessionId={s.id} initial={att ?? []} fixedTime={s.class_time} />}
         </aside>
+        )}
       </div>
     </>
   );

@@ -80,7 +80,7 @@ input, textarea, select, button { font: inherit; color: inherit; }
 .input, .textarea, .select { width: 100%; border: 1px solid #d9d6cd; border-radius: 9px; padding: 9px 12px; background: #fff; }
 .input:focus, .textarea:focus, .select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .textarea { min-height: 96px; resize: vertical; }
-label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+label.field, div.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 
 .list { display: flex; flex-direction: column; }
 .list > a, .list > div.li { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line-soft); color: var(--ink); }
@@ -161,3 +161,9 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .gtime { font-weight: 700; font-variant-numeric: tabular-nums; }
 .gcount { color: var(--muted); font-size: 13px; }
 .gnames { color: var(--ink-2); }
+
+/* group attendees */
+.people-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.people-input { flex: 1 1 180px; min-width: 120px; border: 0; outline: none; padding: 6px 4px; background: transparent; font: inherit; }
+.chip-x { border: 0; background: transparent; color: inherit; margin-left: 4px; padding: 0 2px; cursor: pointer; font-size: 11px; }
+.people-box:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }

@@ -109,3 +109,18 @@ export async function copyGroupSession(fromId: number, time: string | null) {
   revalidatePath("/");
   redirect(`/sessions/${created.id}?from=${src.id}`);
 }
+
+/** Blank new group class (today's date, all time slots until a time is picked); opens it for editing. */
+export async function createGroupSession() {
+  const supabase = await createClient();
+  const today = todayKST();
+  const [, m, d] = today.split("-").map(Number);
+  const { data: created, error } = await supabase
+    .from("sessions")
+    .insert({ kind: "group", session_date: today, date_raw: `${m}/${d}`, status: "planned" })
+    .select("id").single();
+  if (error) throw error;
+  revalidatePath("/group");
+  revalidatePath("/");
+  redirect(`/sessions/${created.id}?new=1`);
+}

@@ -2,7 +2,7 @@ import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
 import GroupDays, { type GroupDay, type Slot } from "@/components/GroupDays";
 import { createClient } from "@/lib/supabase/server";
-import { startGroupSession } from "@/lib/actions";
+import { createGroupSession } from "@/lib/actions";
 import { fmtDate, todayKST, weekdayOf } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
@@ -100,7 +100,7 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
             <Link className="btn small" href={`/group?ym=${next}`} aria-label="다음 달">›</Link>
           </div>
         )}
-        <form action={startGroupSession}><SubmitButton className="btn primary">오늘 그룹수업 시작</SubmitButton></form>
+        <form action={createGroupSession}><SubmitButton className="btn primary" pendingText="만드는 중…">+ 신규 그룹수업 생성</SubmitButton></form>
       </header>
       {review && <div className="warn">가져오기 때 확인이 필요하다고 표시된 수업입니다 (적힌 요일과 실제 요일이 다름 등). <Link href="/group">월별 보기로</Link></div>}
       <section className="card">
