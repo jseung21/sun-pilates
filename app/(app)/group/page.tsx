@@ -1,3 +1,4 @@
+import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { startGroupSession } from "@/lib/actions";
@@ -38,7 +39,7 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
             <Link className="btn small" href={`/group?ym=${next}`} aria-label="다음 달">›</Link>
           </div>
         )}
-        <form action={startGroupSession}><button className="btn primary">오늘 그룹수업 시작</button></form>
+        <form action={startGroupSession}><SubmitButton className="btn primary">오늘 그룹수업 시작</SubmitButton></form>
       </header>
       {review && <div className="warn">가져오기 때 확인이 필요하다고 표시된 수업입니다 (적힌 요일과 실제 요일이 다름 등). <Link href="/group">월별 보기로</Link></div>}
       <section className="card">

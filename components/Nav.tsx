@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
 const items = [
@@ -22,6 +22,7 @@ export default function Nav() {
         return (
           <Link key={it.href} href={it.href} className={on ? "nav on" : "nav"}>
             {it.label}
+            <Pending />
           </Link>
         );
       })}
@@ -31,4 +32,10 @@ export default function Nav() {
       </form>
     </nav>
   );
+}
+
+/** Spinner next to the menu item that was just clicked, while its page loads. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return pending ? <span className="spinner small" aria-label="불러오는 중" style={{ marginLeft: "auto" }} /> : null;
 }

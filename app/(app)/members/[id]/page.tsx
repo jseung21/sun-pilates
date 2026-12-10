@@ -1,3 +1,4 @@
+import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -60,7 +61,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
           <h1>{m.name}</h1>
           <div className="muted">{m.kind} · {(m.schedule ?? "스케줄 미등록").replace(/\n/g, " / ")} · {numbered.length}회 기록{first ? ` · ${first} 시작` : ""}</div>
         </div>
-        <form action={start}><button className="btn primary">{(numbered[0]?.session_no ?? 0) + 1}회차 기록 시작</button></form>
+        <form action={start}><SubmitButton className="btn primary">{(numbered[0]?.session_no ?? 0) + 1}회차 기록 시작</SubmitButton></form>
         <Link className="btn" href={`/members/${m.id}?edit=1`}>회원 정보 수정</Link>
       </header>
 

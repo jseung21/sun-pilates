@@ -1,3 +1,4 @@
+import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { startGroupSession, startPersonalSession } from "@/lib/actions";
@@ -79,7 +80,7 @@ export default async function Today() {
                   {groupToday ? (
                     <Link className="btn primary small" href={`/sessions/${groupToday.id}`}>시퀀스·출석 열기</Link>
                   ) : (
-                    <form action={startGroupSession}><button className="btn small">지난 그룹 시퀀스 복사해서 시작</button></form>
+                    <form action={startGroupSession}><SubmitButton className="btn small">지난 그룹 시퀀스 복사해서 시작</SubmitButton></form>
                   )}
                 </div>
               </div>
@@ -104,7 +105,7 @@ export default async function Today() {
                     {done ? (
                       <Link className="btn primary small" href={`/sessions/${done.id}`}>기록 열기</Link>
                     ) : start ? (
-                      <form action={start}><button className="btn primary small">지난 회차 복사해서 시작</button></form>
+                      <form action={start}><SubmitButton className="btn primary small">지난 회차 복사해서 시작</SubmitButton></form>
                     ) : null}
                     {m && <Link className="btn small" href={`/members/${m.id}`}>회원 카드</Link>}
                   </div>
