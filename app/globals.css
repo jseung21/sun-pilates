@@ -247,3 +247,6 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .pl-block-head { font-weight: 700; font-size: 13px; color: var(--accent-ink); margin-bottom: 2px; }
 .pl-line { font-size: 13px; line-height: 1.5; padding-left: 6px; }
 .pl-line.setup { color: var(--muted); font-size: 12px; }
+
+.btn.icon { width: 32px; padding: 0; justify-content: center; }
+.btn:disabled { opacity: .4; cursor: default; }

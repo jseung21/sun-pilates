@@ -147,6 +147,41 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     return out;
   }, [lines]);
 
+  // whole-block operations: split lines into consecutive blocks, act, then renumber numbered blocks 1..n
+  const splitBlocks = (ls: Line[]) => {
+    const out: Line[][] = [];
+    for (const l of ls) {
+      const last = out[out.length - 1];
+      if (last && last[0].block_order === l.block_order) last.push(l); else out.push([l]);
+    }
+    return out;
+  };
+  const renumber = (blocks: Line[][]) => {
+    let n = 0;
+    return blocks.flatMap((b) => {
+      const o = b[0].block_order.trim();
+      if (o === "*" || (o !== "" && Number.isNaN(Number(o)))) return b;
+      n += 1;
+      return b.map((l) => ({ ...l, block_order: String(n) }));
+    });
+  };
+  const moveBlock = (i: number, d: -1 | 1) => {
+    setLines((ls) => {
+      const b = splitBlocks(ls);
+      const j = i + d;
+      if (j < 0 || j >= b.length) return ls;
+      [b[i], b[j]] = [b[j], b[i]];
+      return renumber(b);
+    });
+    dirty();
+  };
+  const [askBlock, setAskBlock] = useState<number | null>(null);
+  const removeBlock = (i: number) => {
+    setLines((ls) => renumber(splitBlocks(ls).filter((_, k) => k !== i)));
+    setAskBlock(null);
+    dirty();
+  };
+
   async function save(_unused?: boolean, current = lines): Promise<boolean> {
     setStatus("saving"); setErr("");
     const supabase = createClient();
@@ -271,7 +306,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 
       {flagged > 0 && <div className="warn">이 회원의 금기·주의에 걸리는 동작이 {flagged}개 있습니다. 주황색 칸을 확인하세요.</div>}
 
-      {groups.map((g) => {
+      {groups.map((g, gi) => {
         const srcInfo = g.src != null ? sources[g.src] : undefined;
         const modified = srcInfo ? blockSignature(g.items) !== srcInfo.sig : false;
         const hasContent = g.items.some((l) => l.content.trim());
@@ -285,6 +320,11 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
               {srcInfo && <span className="chip accent" title="라이브러리에서 불러온 동작 세트">동작 세트: {srcInfo.name}</span>}
               {modified && <span className="chip warn">수정됨</span>}
               <span style={{ flex: 1 }} />
+              <span className="row block-tools" style={{ gap: 4 }}>
+                <button type="button" className="btn small icon" title="동작 세트를 위로" aria-label="동작 세트를 위로" disabled={gi === 0} onClick={() => moveBlock(gi, -1)}>▲</button>
+                <button type="button" className="btn small icon" title="동작 세트를 아래로" aria-label="동작 세트를 아래로" disabled={gi === groups.length - 1} onClick={() => moveBlock(gi, 1)}>▼</button>
+                <button type="button" className="btn small danger" title="이 동작 세트 통째로 삭제" onClick={() => setAskBlock(gi)}>세트 삭제</button>
+              </span>
               {hasContent && (!srcInfo || modified) && (
                 <button type="button" className="btn small" onClick={() => setSaveAs({
                   order: g.order, first,
@@ -345,6 +385,23 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         {err && <span className="err">{err}</span>}
         <button type="button" className="btn danger" onClick={() => setAsk("delete")}>삭제</button>
       </div>
+
+      {askBlock !== null && groups[askBlock] && (
+        <div className="modal-back" role="presentation" onClick={() => setAskBlock(null)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="askb-title" onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape") setAskBlock(null); }}>
+            <h3 id="askb-title">이 동작 세트를 삭제할까요?</h3>
+            <p>
+              <strong>{groups[askBlock].order === "*" ? "스트레칭" : `${groups[askBlock].order}번`}{groups[askBlock].part ? ` · ${groups[askBlock].part}` : ""}</strong>의 줄 {groups[askBlock].items.length}개를 이 수업에서 뺍니다.
+              동작 세트 라이브러리에는 영향이 없고, "저장"을 누르기 전까지는 "취소"로 되돌릴 수 있습니다.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="btn" autoFocus onClick={() => setAskBlock(null)}>취소</button>
+              <button type="button" className="btn danger solid" onClick={() => removeBlock(askBlock)}>세트 삭제</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {ask && (
         <div className="modal-back" role="presentation" onClick={() => !deleting && setAsk(null)}>
