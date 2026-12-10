@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { deleteSession } from "@/lib/actions";
 import SessionEditor from "@/components/SessionEditor";
 import SessionView from "@/components/SessionView";
 import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
@@ -65,17 +64,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         <Link href={back}>← {member ? member.name : s.kind === "group" ? "그룹수업" : "라이브러리"}</Link>
         <h1 style={{ flex: "1 1 280px" }}>{title}{editing && <span className="muted" style={{ fontSize: 15, fontWeight: 500, marginLeft: 10 }}>수정 중</span>}</h1>
         {prev && <Link className="btn small" href={`/sessions/${prev.id}`}>이전 회차 ({fmtDate(prev.session_date)})</Link>}
-        {editing ? (
-          <>
-            <Link className="btn small" href={`/sessions/${s.id}`}>보기로 돌아가기</Link>
-            <form action={deleteSession}>
-              <input type="hidden" name="id" value={s.id} /><input type="hidden" name="back" value={back} />
-              <button className="btn small">이 기록 삭제</button>
-            </form>
-          </>
-        ) : (
-          <Link className="btn primary" href={`/sessions/${s.id}?edit=1`}>수정</Link>
-        )}
+        {!editing && <Link className="btn primary" href={`/sessions/${s.id}?edit=1`}>수정</Link>}
       </header>
       {!editing && (
         <section className="card sv-meta">
@@ -117,6 +106,8 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
               originLabel={`${title} (${s.session_date ?? ""})`}
               attendance={att ?? []}
               peopleNames={peopleNames}
+              label={member ? `${member.name} ${s.session_no ?? ""}회차` : `${fmtDate(s.session_date)} 그룹수업${s.class_time ? ` ${s.class_time}` : ""}`}
+              back={back}
             />
           ) : (
             <SessionView lines={lines ?? []} setNames={setNames} forbidden={forbiddenWords(member?.cautions)} />

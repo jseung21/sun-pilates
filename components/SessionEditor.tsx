@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { deleteSession } from "@/lib/actions";
 import { blockSignature, hitForbidden } from "@/lib/util";
 import { createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
 
@@ -19,9 +20,9 @@ const toLine = (r: Partial<Raw>): Line => ({
 type Att = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
 const GROUP_TIMES = ["09:10", "10:10", "11:10", "12:10", "13:10", "14:10", "15:10"];
 
-export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [] }: {
+export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [], label = "이 수업", back = "/" }: {
   session: Session; initialLines: Raw[]; forbidden: string[]; names: string[]; blocks: BlockMeta[]; sources: SourceInfo; originLabel: string;
-  attendance?: Att[]; peopleNames?: string[];
+  attendance?: Att[]; peopleNames?: string[]; label?: string; back?: string;
 }) {
   const router = useRouter();
   const [head, setHead] = useState({
@@ -51,7 +52,23 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   const [picking, setPicking] = useState(false);
   const [saveAs, setSaveAs] = useState<{ order: string; first: number; name: string } | null>(null);
   const [blockMsg, setBlockMsg] = useState("");
-  const dirty = () => setStatus("idle");
+  const [changed, setChanged] = useState(false);
+  const dirty = () => { setStatus("idle"); setChanged(true); };
+  // in-app confirm dialog for 저장 / 취소 / 삭제
+  const [ask, setAsk] = useState<null | "save" | "cancel" | "delete">(null);
+  const [toast, setToast] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const view = `/sessions/${session.id}`;
+  async function confirmSave() {
+    setAsk(null);
+    if (await save()) { setToast("저장했습니다."); setTimeout(() => router.push(view), 700); }
+  }
+  function confirmCancel() { setAsk(null); router.push(view); }
+  async function confirmDelete() {
+    setDeleting(true);
+    const f = new FormData(); f.set("id", String(session.id)); f.set("back", back);
+    try { await deleteSession(f); } catch (e) { if (!(e instanceof Error && /NEXT_REDIRECT/.test(e.message))) { setDeleting(false); setAsk(null); setErr("삭제하지 못했습니다."); } }
+  }
 
   const set = (key: number, patch: Partial<Line>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); dirty(); };
   const remove = (key: number) => { setLines((ls) => ls.filter((l) => l.key !== key)); dirty(); };
@@ -122,7 +139,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     return out;
   }, [lines]);
 
-  async function save(done?: boolean, current = lines) {
+  async function save(_unused?: boolean, current = lines): Promise<boolean> {
     setStatus("saving"); setErr("");
     const supabase = createClient();
     const upd = await supabase.from("sessions").update({
@@ -130,11 +147,10 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       session_date: head.session_date || null,
       equipment: head.equipment || null, purpose: head.purpose || null, memo: head.memo || null,
       class_time: head.class_time || null,
-      ...(done ? { status: "done" } : {}),
     }).eq("id", session.id);
-    if (upd.error) { setStatus("error"); setErr(upd.error.message); return; }
+    if (upd.error) { setStatus("error"); setErr(upd.error.message); return false; }
     const del = await supabase.from("session_lines").delete().eq("session_id", session.id);
-    if (del.error) { setStatus("error"); setErr(del.error.message); return; }
+    if (del.error) { setStatus("error"); setErr(del.error.message); return false; }
     const rows = current
       .filter((l) => l.content.trim() || l.note.trim() || l.setup.trim() || l.body_part.trim())
       .map((l, i) => ({
@@ -144,22 +160,23 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       }));
     if (rows.length) {
       const ins = await supabase.from("session_lines").insert(rows);
-      if (ins.error) { setStatus("error"); setErr(ins.error.message); return; }
+      if (ins.error) { setStatus("error"); setErr(ins.error.message); return false; }
     }
     if (session.kind === "group") {
       const tagOf = new Map(attendance.filter(sameTime).map((a) => [a.attendee ?? "", a.tag]));
       let delq = supabase.from("attendance").delete().eq("session_id", session.id);
       delq = session.class_time ? delq.eq("class_time", session.class_time) : delq.is("class_time", null);
       const da = await delq;
-      if (da.error) { setStatus("error"); setErr(da.error.message); return; }
+      if (da.error) { setStatus("error"); setErr(da.error.message); return false; }
       if (attendees.length) {
         const ia = await supabase.from("attendance").insert(attendees.map((n) => ({ session_id: session.id, class_time: head.class_time || null, attendee: n, tag: tagOf.get(n) ?? null })));
-        if (ia.error) { setStatus("error"); setErr(ia.error.message); return; }
+        if (ia.error) { setStatus("error"); setErr(ia.error.message); return false; }
       }
     }
     setStatus("saved");
-    if (done) { router.replace(`/sessions/${session.id}`); return; }
+    setChanged(false);
     router.refresh();
+    return true;
   }
 
   /** Save one block of this lesson to the library as a new block, then link the lesson's lines to it. */
@@ -312,11 +329,46 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         </div>
       </section>
 
-      <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)" }}>
-        <button type="button" className="btn primary" disabled={status === "saving"} onClick={() => save()}>저장</button>
-        <span className="muted">{status === "saving" ? "저장 중…" : status === "saved" ? "저장됨" : status === "error" ? "" : "저장 안 된 변경이 있을 수 있음"}</span>
+      <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)", zIndex: 5 }}>
+        <button type="button" className="btn primary" disabled={status === "saving"} onClick={() => setAsk("save")}>{status === "saving" ? "저장 중…" : "저장"}</button>
+        <button type="button" className="btn" onClick={() => (changed ? setAsk("cancel") : router.push(view))}>취소</button>
+        <span style={{ flex: 1 }} />
+        <span className="muted">{toast || (status === "saved" ? "저장됨" : changed ? "저장하지 않은 변경이 있습니다" : "")}</span>
         {err && <span className="err">{err}</span>}
+        <button type="button" className="btn danger" onClick={() => setAsk("delete")}>삭제</button>
       </div>
+
+      {ask && (
+        <div className="modal-back" role="presentation" onClick={() => !deleting && setAsk(null)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape" && !deleting) setAsk(null); }}>
+            {ask === "save" && (<>
+              <h3 id="ask-title">저장할까요?</h3>
+              <p>{label}의 날짜·시간·내용{session.kind === "group" ? "·참석 회원" : ""}을 지금 입력한 대로 저장합니다.</p>
+              <div className="modal-actions">
+                <button type="button" className="btn" onClick={() => setAsk(null)}>계속 수정</button>
+                <button type="button" className="btn primary" autoFocus onClick={confirmSave}>저장</button>
+              </div>
+            </>)}
+            {ask === "cancel" && (<>
+              <h3 id="ask-title">수정을 취소할까요?</h3>
+              <p>저장하지 않은 변경 내용은 사라지고 수업 보기 화면으로 돌아갑니다.</p>
+              <div className="modal-actions">
+                <button type="button" className="btn" autoFocus onClick={() => setAsk(null)}>계속 수정</button>
+                <button type="button" className="btn primary" onClick={confirmCancel}>변경 버리고 나가기</button>
+              </div>
+            </>)}
+            {ask === "delete" && (<>
+              <h3 id="ask-title">{label}을 삭제할까요?</h3>
+              <p>이 수업의 동작 시퀀스{session.kind === "group" ? "와 참석 회원 기록" : ""}이 함께 삭제되며, 되돌릴 수 없습니다.</p>
+              <div className="modal-actions">
+                <button type="button" className="btn" autoFocus disabled={deleting} onClick={() => setAsk(null)}>취소</button>
+                <button type="button" className="btn danger solid" disabled={deleting} onClick={confirmDelete}>{deleting ? "삭제 중…" : "삭제"}</button>
+              </div>
+            </>)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
