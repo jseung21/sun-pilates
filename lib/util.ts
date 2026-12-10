@@ -58,3 +58,14 @@ export async function fetchAll<T = any>(build: (from: number, to: number) => Pro
   }
   return out;
 }
+
+export type BlockLineLike = { line_type: string; step_no: number | null; setup?: string | null; content?: string | null; note?: string | null };
+
+/** Content fingerprint of a block's lines, used to tell whether a block placed in a lesson was edited. */
+export function blockSignature(lines: BlockLineLike[]): string {
+  return JSON.stringify(
+    lines
+      .filter((l) => (l.content ?? "").trim() || (l.note ?? "").trim() || (l.setup ?? "").trim())
+      .map((l) => [l.line_type, l.step_no ?? null, (l.setup ?? "").trim(), (l.content ?? "").trim(), (l.note ?? "").trim()]),
+  );
+}

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { deleteSession } from "@/lib/actions";
 import SessionEditor from "@/components/SessionEditor";
 import Attendance from "@/components/Attendance";
-import { fmtDate, forbiddenWords } from "@/lib/util";
+import { blockSignature, fmtDate, forbiddenWords } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
   const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
   if (!s) notFound();
   const [{ data: lines }, { data: member }, { data: names }, { data: att }, { data: prev }] = await Promise.all([
-    supabase.from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note").eq("session_id", s.id).order("line_no").limit(1000),
+    supabase.from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note, source_block_id").eq("session_id", s.id).order("line_no").limit(1000),
     s.member_id ? supabase.from("members").select("id, name, cautions, traits, direction").eq("id", s.member_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("exercise_usage").select("exercise, personal_count, group_count").order("personal_count", { ascending: false }).limit(1000),
     s.kind === "group" ? supabase.from("attendance").select("id, class_time, attendee, tag").eq("session_id", s.id).order("id") : Promise.resolve({ data: [] }),
@@ -22,6 +22,16 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       ? supabase.from("sessions").select("id, session_no, session_date").eq("member_id", s.member_id).lt("session_date", s.session_date ?? "9999-12-31").order("session_date", { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
+  const { data: blocks } = await supabase.from("blocks").select("id, name, body_part, kind").order("name").limit(1000);
+  const srcIds = [...new Set((lines ?? []).map((l) => l.source_block_id).filter((x): x is number => x != null))];
+  const sources: Record<number, { name: string; sig: string }> = {};
+  if (srcIds.length) {
+    const { data: bl } = await supabase.from("block_lines").select("block_id, line_type, step_no, setup, content, note").in("block_id", srcIds).order("line_no");
+    for (const id of srcIds) {
+      const b = (blocks ?? []).find((x) => x.id === id);
+      if (b) sources[id] = { name: b.name, sig: blockSignature((bl ?? []).filter((l) => l.block_id === id)) };
+    }
+  }
   const back = member ? `/members/${member.id}` : s.kind === "group" ? "/group" : "/library";
   const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}` : s.title ?? "템플릿";
 
@@ -44,6 +54,9 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
             initialLines={lines ?? []}
             forbidden={forbiddenWords(member?.cautions)}
             names={(names ?? []).map((n) => n.exercise)}
+            blocks={blocks ?? []}
+            sources={sources}
+            originLabel={`${title} (${s.session_date ?? ""})`}
           />
         </div>
         <aside className="col-1" style={{ flex: "1 1 260px", maxWidth: 360 }}>

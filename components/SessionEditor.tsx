@@ -2,27 +2,37 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { hitForbidden } from "@/lib/util";
+import { blockSignature, hitForbidden } from "@/lib/util";
+import { createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
 
-type Line = { key: number; block_order: string; body_part: string; setup: string; line_type: string; step_no: number | null; content: string; note: string };
+type Line = { key: number; block_order: string; body_part: string; setup: string; line_type: string; step_no: number | null; content: string; note: string; src: number | null };
 type Session = { id: number; kind: string; session_no: number | null; session_date: string | null; equipment: string | null; purpose: string | null; memo: string | null; status: string };
-type Raw = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null };
+type Raw = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id?: number | null };
+export type SourceInfo = Record<number, { name: string; sig: string }>;
 
 let seq = 1;
 const toLine = (r: Partial<Raw>): Line => ({
   key: seq++, block_order: r.block_order ?? "", body_part: r.body_part ?? "", setup: r.setup ?? "",
-  line_type: r.line_type ?? "동작", step_no: r.step_no ?? null, content: r.content ?? "", note: r.note ?? "",
+  line_type: r.line_type ?? "동작", step_no: r.step_no ?? null, content: r.content ?? "", note: r.note ?? "", src: r.source_block_id ?? null,
 });
 
-export default function SessionEditor({ session, initialLines, forbidden, names }: { session: Session; initialLines: Raw[]; forbidden: string[]; names: string[] }) {
+export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel }: {
+  session: Session; initialLines: Raw[]; forbidden: string[]; names: string[]; blocks: BlockMeta[]; sources: SourceInfo; originLabel: string;
+}) {
   const router = useRouter();
   const [head, setHead] = useState({
     session_no: session.session_no?.toString() ?? "", session_date: session.session_date ?? "",
     equipment: session.equipment ?? "", purpose: session.purpose ?? "", memo: session.memo ?? "",
   });
   const [lines, setLines] = useState<Line[]>(() => initialLines.map(toLine));
+  const [blocks, setBlocks] = useState<BlockMeta[]>(initialBlocks);
+  const [sources, setSources] = useState<SourceInfo>(initialSources);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [err, setErr] = useState("");
+  const [pick, setPick] = useState("");
+  const [picking, setPicking] = useState(false);
+  const [saveAs, setSaveAs] = useState<{ order: string; first: number; name: string } | null>(null);
+  const [blockMsg, setBlockMsg] = useState("");
   const dirty = () => setStatus("idle");
 
   const set = (key: number, patch: Partial<Line>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); dirty(); };
@@ -35,33 +45,66 @@ export default function SessionEditor({ session, initialLines, forbidden, names 
     });
     dirty();
   };
-  const addAfter = (key: number | null, patch: Partial<Line> = {}) => {
+  const addAfter = (key: number) => {
     setLines((ls) => {
-      const i = key == null ? ls.length - 1 : ls.findIndex((l) => l.key === key);
-      const base = i >= 0 ? ls[i] : null;
-      const nl = toLine({ block_order: base?.block_order ?? "*", body_part: base?.body_part ?? "", line_type: "동작", step_no: base?.step_no != null ? base.step_no + 1 : 1, ...patch });
+      const i = ls.findIndex((l) => l.key === key);
+      const base = ls[i];
+      const nl = toLine({ block_order: base.block_order, body_part: base.body_part, line_type: "동작", step_no: base.step_no != null ? base.step_no + 1 : 1, source_block_id: base.src });
       const c = [...ls]; c.splice(i + 1, 0, nl); return c;
     });
     dirty();
   };
-  const addBlock = (order: string) => {
-    const nums = lines.map((l) => Number(l.block_order)).filter((n) => !Number.isNaN(n));
-    const next = order === "next" ? String((nums.length ? Math.max(...nums) : 0) + 1) : order;
-    addAfter(null, { block_order: next, body_part: "", step_no: 1 });
+  const nextOrder = (kind: string) => {
+    if (kind === "stretch") return "*";
+    const nums = lines.map((l) => Number(l.block_order)).filter((n) => !Number.isNaN(n) && n > 0);
+    return String((nums.length ? Math.max(...nums) : 0) + 1);
   };
 
-  // group consecutive lines that share a block marker so blocks read like the paper/excel layout
-  const blocks = useMemo(() => {
-    const out: { order: string; part: string; items: Line[] }[] = [];
+  /** Add a block from the library (exact name match), or start an empty block named after what was typed. */
+  async function addBlock(kind?: "stretch" | "main") {
+    const name = pick.trim();
+    const found = kind ? undefined : blocks.find((b) => b.name === name);
+    setBlockMsg("");
+    if (found) {
+      setPicking(true);
+      try {
+        const bl = await fetchBlockLines(found.id);
+        const order = nextOrder(found.kind);
+        const add = bl.map((l) => toLine({ ...l, block_order: order, body_part: found.body_part, source_block_id: found.id }));
+        setLines((ls) => [...ls, ...(add.length ? add : [toLine({ block_order: order, body_part: found.body_part, step_no: 1, source_block_id: found.id })])]);
+        setSources((s) => ({ ...s, [found.id]: { name: found.name, sig: blockSignature(bl) } }));
+        setPick("");
+        dirty();
+      } catch (e) {
+        setBlockMsg(e instanceof Error ? e.message : "블록을 불러오지 못했습니다.");
+      } finally {
+        setPicking(false);
+      }
+      return;
+    }
+    const order = nextOrder(kind ?? "main");
+    setLines((ls) => [...ls, toLine({ block_order: order, body_part: kind ? "" : name, step_no: 1 })]);
+    if (!kind && name) setBlockMsg(`"${name}" 블록이 라이브러리에 없어 빈 블록으로 시작합니다. 다 쓴 뒤 "블록으로 저장"을 누르면 라이브러리에 추가됩니다.`);
+    setPick("");
+    dirty();
+  }
+
+  // consecutive lines that share a block marker form one block, as on paper / in the excel layout
+  const groups = useMemo(() => {
+    const out: { order: string; part: string; items: Line[]; src: number | null }[] = [];
     for (const l of lines) {
       const last = out[out.length - 1];
       if (last && last.order === l.block_order) last.items.push(l);
-      else out.push({ order: l.block_order, part: l.body_part, items: [l] });
+      else out.push({ order: l.block_order, part: l.body_part, items: [l], src: null });
+    }
+    for (const g of out) {
+      const s = g.items[0]?.src ?? null;
+      g.src = s != null && g.items.every((l) => l.src === s) ? s : null;
     }
     return out;
   }, [lines]);
 
-  async function save(done?: boolean) {
+  async function save(done?: boolean, current = lines) {
     setStatus("saving"); setErr("");
     const supabase = createClient();
     const upd = await supabase.from("sessions").update({
@@ -73,11 +116,12 @@ export default function SessionEditor({ session, initialLines, forbidden, names 
     if (upd.error) { setStatus("error"); setErr(upd.error.message); return; }
     const del = await supabase.from("session_lines").delete().eq("session_id", session.id);
     if (del.error) { setStatus("error"); setErr(del.error.message); return; }
-    const rows = lines
+    const rows = current
       .filter((l) => l.content.trim() || l.note.trim() || l.setup.trim() || l.body_part.trim())
       .map((l, i) => ({
         session_id: session.id, line_no: i + 1, block_order: l.block_order || null, body_part: l.body_part || null,
         setup: l.setup || null, line_type: l.line_type, step_no: l.step_no, content: l.content || null, note: l.note || null,
+        source_block_id: l.src,
       }));
     if (rows.length) {
       const ins = await supabase.from("session_lines").insert(rows);
@@ -87,11 +131,37 @@ export default function SessionEditor({ session, initialLines, forbidden, names 
     router.refresh();
   }
 
+  /** Save one block of this lesson to the library as a new block, then link the lesson's lines to it. */
+  async function saveGroupAsBlock() {
+    if (!saveAs || !saveAs.name.trim()) return;
+    const g = groups.find((x) => x.items[0]?.key === saveAs.first);
+    if (!g) return;
+    setBlockMsg("");
+    try {
+      const kind = g.order === "*" ? "stretch" : "main";
+      const id = await createBlock(
+        { name: saveAs.name.trim(), body_part: g.part || null, kind, equipment: head.equipment || null, source: "수업에서 저장", origin: originLabel },
+        g.items,
+      );
+      const keys = new Set(g.items.map((l) => l.key));
+      const next = lines.map((l) => (keys.has(l.key) ? { ...l, src: id } : l));
+      setLines(next);
+      setSources((s) => ({ ...s, [id]: { name: saveAs.name.trim(), sig: blockSignature(g.items) } }));
+      setBlocks((b) => [...b, { id, name: saveAs.name.trim(), body_part: g.part || null, kind }]);
+      setBlockMsg(`"${saveAs.name.trim()}" 블록을 라이브러리에 추가했습니다.`);
+      setSaveAs(null);
+      await save(false, next);
+    } catch (e) {
+      setBlockMsg(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
+    }
+  }
+
   const flagged = lines.filter((l) => hitForbidden(l.content, forbidden)).length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <datalist id="ex-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
+      <datalist id="block-names">{blocks.map((b) => <option key={b.id} value={b.name}>{b.kind === "stretch" ? "스트레칭" : b.body_part ?? ""}</option>)}</datalist>
 
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="row">
@@ -109,42 +179,71 @@ export default function SessionEditor({ session, initialLines, forbidden, names 
 
       {flagged > 0 && <div className="warn">이 회원의 금기·주의에 걸리는 동작이 {flagged}개 있습니다. 주황색 칸을 확인하세요.</div>}
 
-      {blocks.map((b, bi) => (
-        <section key={bi} className="block">
-          <div className="row" style={{ gap: 8, padding: "2px 4px 8px" }}>
-            <input className="input" aria-label="블록 순서" value={b.order} onChange={(e) => b.items.forEach((l) => set(l.key, { block_order: e.target.value }))} style={{ width: 54, fontWeight: 700, textAlign: "center" }} />
-            <input className="input" aria-label="운동부위" value={b.part} placeholder="운동부위 (예: 코어)" onChange={(e) => b.items.forEach((l) => set(l.key, { body_part: e.target.value }))} style={{ maxWidth: 260, fontWeight: 700 }} />
-            <span className="muted">{b.order === "*" ? "스트레칭·쿨다운" : `블록 ${b.order}`} · {b.items.length}줄</span>
-          </div>
-          {b.items.map((l) => {
-            const hit = hitForbidden(l.content, forbidden);
-            return (
-              <div key={l.key} className={hit ? "line flag" : "line"}>
-                <select className="select" aria-label="줄 종류" value={l.line_type} onChange={(e) => set(l.key, { line_type: e.target.value })} style={{ padding: "7px 4px", fontSize: 13 }}>
-                  <option value="동작">동작</option><option value="세팅·메모">세팅</option><option value="메모">메모</option>
-                </select>
-                <input className="input" aria-label="동작 번호" inputMode="numeric" value={l.step_no ?? ""} placeholder="번호" onChange={(e) => set(l.key, { step_no: e.target.value ? Number(e.target.value) : null })} />
-                <div className="wide">
-                  <input className="input content" list="ex-names" aria-label="내용" value={l.content} placeholder={l.line_type === "동작" ? "동작 (자동완성)" : "세팅·자세 안내"} onChange={(e) => set(l.key, { content: e.target.value })} />
-                  {hit && <div className="tag-warn">금기·주의: {hit}</div>}
+      {groups.map((g) => {
+        const srcInfo = g.src != null ? sources[g.src] : undefined;
+        const modified = srcInfo ? blockSignature(g.items) !== srcInfo.sig : false;
+        const hasContent = g.items.some((l) => l.content.trim());
+        const first = g.items[0].key;
+        const firstMove = g.items.find((l) => l.line_type === "동작" && l.content.trim())?.content.trim() ?? "";
+        return (
+          <section key={first} className="block">
+            <div className="row" style={{ gap: 8, padding: "2px 4px 8px" }}>
+              <input className="input" aria-label="블록 순서" value={g.order} onChange={(e) => g.items.forEach((l) => set(l.key, { block_order: e.target.value }))} style={{ width: 54, fontWeight: 700, textAlign: "center" }} />
+              <input className="input" aria-label="운동부위" value={g.part} placeholder="운동부위 (예: 코어)" onChange={(e) => g.items.forEach((l) => set(l.key, { body_part: e.target.value }))} style={{ maxWidth: 240, fontWeight: 700 }} />
+              {srcInfo && <span className="chip accent" title="라이브러리에서 불러온 블록">블록: {srcInfo.name}</span>}
+              {modified && <span className="chip warn">수정됨</span>}
+              <span style={{ flex: 1 }} />
+              {hasContent && (!srcInfo || modified) && (
+                <button type="button" className="btn small" onClick={() => setSaveAs({
+                  order: g.order, first,
+                  name: srcInfo ? `${srcInfo.name} (수정)` : `${g.part || (g.order === "*" ? "스트레칭" : "블록")} · ${firstMove.slice(0, 30)}`,
+                })}>{modified ? "새 블록으로 저장" : "블록으로 저장"}</button>
+              )}
+            </div>
+            {saveAs?.first === first && (
+              <form className="row" style={{ gap: 8, padding: "0 4px 10px", flexWrap: "nowrap" }} onSubmit={(e) => { e.preventDefault(); saveGroupAsBlock(); }}>
+                <input className="input" autoFocus aria-label="새 블록 이름" value={saveAs.name} onChange={(e) => setSaveAs({ ...saveAs, name: e.target.value })} />
+                <button className="btn primary small">라이브러리에 추가</button>
+                <button type="button" className="btn small" onClick={() => setSaveAs(null)}>취소</button>
+              </form>
+            )}
+            {g.items.map((l) => {
+              const hit = hitForbidden(l.content, forbidden);
+              return (
+                <div key={l.key} className={hit ? "line flag" : "line"}>
+                  <select className="select" aria-label="줄 종류" value={l.line_type} onChange={(e) => set(l.key, { line_type: e.target.value })} style={{ padding: "7px 4px", fontSize: 13 }}>
+                    <option value="동작">동작</option><option value="세팅·메모">세팅</option><option value="메모">메모</option>
+                  </select>
+                  <input className="input" aria-label="동작 번호" inputMode="numeric" value={l.step_no ?? ""} placeholder="번호" onChange={(e) => set(l.key, { step_no: e.target.value ? Number(e.target.value) : null })} />
+                  <div className="wide">
+                    <input className="input content" list="ex-names" aria-label="내용" value={l.content} placeholder={l.line_type === "동작" ? "동작 (자동완성)" : "세팅·자세 안내"} onChange={(e) => set(l.key, { content: e.target.value })} />
+                    {hit && <div className="tag-warn">금기·주의: {hit}</div>}
+                  </div>
+                  <input className="input wide" aria-label="비고" value={l.note} placeholder="비고·링크" onChange={(e) => set(l.key, { note: e.target.value })} />
+                  <div className="row wide" style={{ gap: 4, flexWrap: "nowrap" }}>
+                    <button type="button" className="btn small" aria-label="위로" onClick={() => move(l.key, -1)}>↑</button>
+                    <button type="button" className="btn small" aria-label="아래로" onClick={() => move(l.key, 1)}>↓</button>
+                    <button type="button" className="btn small" aria-label="삭제" onClick={() => remove(l.key)}>✕</button>
+                  </div>
                 </div>
-                <input className="input wide" aria-label="비고" value={l.note} placeholder="비고·링크" onChange={(e) => set(l.key, { note: e.target.value })} />
-                <div className="row wide" style={{ gap: 4, flexWrap: "nowrap" }}>
-                  <button type="button" className="btn small" aria-label="위로" onClick={() => move(l.key, -1)}>↑</button>
-                  <button type="button" className="btn small" aria-label="아래로" onClick={() => move(l.key, 1)}>↓</button>
-                  <button type="button" className="btn small" aria-label="삭제" onClick={() => remove(l.key)}>✕</button>
-                </div>
-              </div>
-            );
-          })}
-          <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={() => addAfter(b.items[b.items.length - 1].key)}>+ 이 블록에 줄 추가</button>
-        </section>
-      ))}
+              );
+            })}
+            <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={() => addAfter(g.items[g.items.length - 1].key)}>+ 이 블록에 줄 추가</button>
+          </section>
+        );
+      })}
 
-      <div className="row" style={{ gap: 8 }}>
-        <button type="button" className="btn ghost" onClick={() => addBlock("*")}>+ 스트레칭 블록</button>
-        <button type="button" className="btn ghost" onClick={() => addBlock("next")}>+ 메인 블록</button>
-      </div>
+      <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <form className="row" style={{ gap: 8, flexWrap: "nowrap" }} onSubmit={(e) => { e.preventDefault(); addBlock(); }}>
+          <input className="input" list="block-names" aria-label="블록 이름" value={pick} onChange={(e) => setPick(e.target.value)} placeholder="블록 이름 입력 — 라이브러리 블록이 자동완성됩니다" />
+          <button className="btn primary" disabled={picking || !pick.trim()}>{picking ? "불러오는 중…" : "블록 추가"}</button>
+        </form>
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn ghost small" onClick={() => addBlock("stretch")}>+ 빈 스트레칭 블록</button>
+          <button type="button" className="btn ghost small" onClick={() => addBlock("main")}>+ 빈 메인 블록</button>
+          {blockMsg && <span className="muted">{blockMsg}</span>}
+        </div>
+      </section>
 
       <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)" }}>
         <button type="button" className="btn primary" disabled={status === "saving"} onClick={() => save()}>저장</button>

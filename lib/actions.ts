@@ -4,7 +4,7 @@ import { todayKST } from "@/lib/util";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-const LINE_COLS = "line_no, block_order, body_part, setup, line_type, step_no, content, note";
+const LINE_COLS = "line_no, block_order, body_part, setup, line_type, step_no, content, note, source_block_id";
 
 async function copyLines(supabase: Awaited<ReturnType<typeof createClient>>, fromId: number | null, toId: number) {
   if (!fromId) return;

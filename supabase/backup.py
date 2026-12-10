@@ -12,7 +12,7 @@ import zipfile
 
 import psycopg
 
-TABLES = ['members', 'sessions', 'session_lines', 'attendance', 'reference_sequences', 'weekly_schedule', 'notes']
+TABLES = ['members', 'sessions', 'session_lines', 'attendance', 'reference_sequences', 'weekly_schedule', 'notes', 'blocks', 'block_lines']
 
 
 def main():
