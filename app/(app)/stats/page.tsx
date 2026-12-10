@@ -89,7 +89,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
   const order = ["월", "화", "수", "목", "금", "토", "일"];
   const wd = new Map(order.map((d) => [d, 0]));
   for (const s of inPeriod) if (s.kind === "personal" && s.session_date) wd.set(weekdayOf(s.session_date), (wd.get(weekdayOf(s.session_date)) ?? 0) + 1);
-  const weekdayRows = order.map((d) => ({ label: d, value: wd.get(d) ?? 0 })).filter((d, i) => i < 6 || d.value > 0);
+  const weekdayRows = order.map((d) => ({ label: d, value: wd.get(d) ?? 0 })).filter((d) => d.value > 0 || ["월", "화", "수", "목", "금"].includes(d.label));
 
   // top exercises
   const ex = new Map<string, { n: number; name: string }>();
@@ -104,7 +104,7 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
   }
   const topEx = [...ex.values()].sort((a, b) => b.n - a.n).slice(0, 10);
 
-  const delta = (a: number, b: number) => (a === b ? "지난달과 같음" : `지난달 ${b} → ${a > b ? "+" : ""}${a - b}`);
+  const delta = (_a: number, b: number, u: string) => `지난달 ${b}${u} · 이번 달은 진행 중`;
 
   return (
     <>
@@ -121,8 +121,8 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
       </header>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-        <section className="card"><div className="muted">이번 달 개인수업</div><div style={{ fontSize: 30, fontWeight: 700 }}>{pThis}<span style={{ fontSize: 15 }}>회</span></div><div className="muted">{delta(pThis, pLast)}</div></section>
-        <section className="card"><div className="muted">이번 달 그룹수업</div><div style={{ fontSize: 30, fontWeight: 700 }}>{gThis}<span style={{ fontSize: 15 }}>일</span></div><div className="muted">{delta(gThis, gLast)}</div></section>
+        <section className="card"><div className="muted">이번 달 개인수업</div><div style={{ fontSize: 30, fontWeight: 700 }}>{pThis}<span style={{ fontSize: 15 }}>회</span></div><div className="muted">{delta(pThis, pLast, "회")}</div></section>
+        <section className="card"><div className="muted">이번 달 그룹수업</div><div style={{ fontSize: 30, fontWeight: 700 }}>{gThis}<span style={{ fontSize: 15 }}>일</span></div><div className="muted">{delta(gThis, gLast, "일")}</div></section>
         <section className="card"><div className="muted">{period.label} 수업한 회원</div><div style={{ fontSize: 30, fontWeight: 700 }}>{activeMembers.size}<span style={{ fontSize: 15 }}>명</span></div><div className="muted">개인수업 기준</div></section>
         <section className="card"><div className="muted">주당 개인수업 ({period.label})</div><div style={{ fontSize: 30, fontWeight: 700 }}>{perWeek.toFixed(1)}<span style={{ fontSize: 15 }}>회</span></div><div className="muted">{period.label} 평균</div></section>
       </div>
