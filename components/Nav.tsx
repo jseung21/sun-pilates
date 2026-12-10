@@ -8,6 +8,7 @@ const items = [
   { href: "/group", label: "그룹수업" },
   { href: "/blocks", label: "블록" },
   { href: "/library", label: "동작 라이브러리" },
+  { href: "/stats", label: "통계" },
   { href: "/import", label: "엑셀 가져오기" },
 ];
 

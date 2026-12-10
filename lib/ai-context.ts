@@ -132,6 +132,36 @@ export async function buildContext(path: string): Promise<{ label: string; text:
     };
   }
 
+  if (seg[0] === "stats") {
+    const today = todayKST();
+    const [y, m] = today.split("-").map(Number);
+    const since = new Date(Date.UTC(y, m - 7, 1)).toISOString().slice(0, 10);
+    const { data } = await sb.from("sessions").select("kind, member_id, session_date").in("kind", ["personal", "group"]).gte("session_date", since).lte("session_date", today).limit(3000);
+    const { data: ms } = await sb.from("members").select("id, name");
+    const name = new Map((ms ?? []).map((x) => [x.id, x.name]));
+    const byMonth = new Map<string, { p: number; g: number }>();
+    const byMember = new Map<string, Map<string, number>>();
+    for (const s of data ?? []) {
+      const mon = (s.session_date ?? "").slice(0, 7);
+      const cur = byMonth.get(mon) ?? { p: 0, g: 0 };
+      if (s.kind === "personal") cur.p += 1; else cur.g += 1;
+      byMonth.set(mon, cur);
+      if (s.kind === "personal" && s.member_id) {
+        const n = name.get(s.member_id) ?? "?";
+        if (!byMember.has(n)) byMember.set(n, new Map());
+        byMember.get(n)!.set(mon, (byMember.get(n)!.get(mon) ?? 0) + 1);
+      }
+    }
+    const months = [...byMonth.keys()].sort();
+    return {
+      label: "통계",
+      text: clip(`화면: 통계 대시보드 (${today} 기준, 오늘 이후 예정 수업 제외)\n월별 수업 수: ` +
+        months.map((k) => `${k} 개인 ${byMonth.get(k)!.p}회·그룹 ${byMonth.get(k)!.g}일`).join(", ") +
+        `\n회원별 월별 개인수업:\n` +
+        [...byMember.entries()].map(([n, mm]) => `- ${n}: ` + months.map((k) => `${k.slice(5)}월 ${mm.get(k) ?? 0}`).join(", ")).join("\n")),
+    };
+  }
+
   if (seg[0] === "library") {
     const { data } = await sb.from("exercise_usage").select("exercise, personal_count, group_count").order("personal_count", { ascending: false }).limit(80);
     return { label: "동작 라이브러리", text: clip(`화면: 동작 라이브러리 (사용 횟수 상위)\n` + (data ?? []).map((r) => `- ${r.exercise} (개인 ${r.personal_count}, 그룹 ${r.group_count})`).join("\n")) };

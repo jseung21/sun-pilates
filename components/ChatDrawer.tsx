@@ -11,6 +11,7 @@ function suggestionsFor(path: string): string[] {
   if (/^\/blocks\/\d+/.test(path)) return ["이 블록 난이도 낮춘 버전 만들어 줘", "이 블록 큐잉 포인트 정리해 줘"];
   if (path.startsWith("/blocks")) return ["코어 블록 중 초보자용 골라 줘", "비슷한 블록끼리 묶어 줘"];
   if (path.startsWith("/group")) return ["최근 그룹수업에서 덜 다룬 부위는?", "다음 그룹수업 시퀀스 제안해 줘"];
+  if (path.startsWith("/stats")) return ["최근 수업 추세를 해석해 줘", "수업이 줄어든 회원이 있어?"];
   if (path.startsWith("/library")) return ["자주 쓰는 동작으로 코어 블록 만들어 줘"];
   if (path === "/") return ["오늘 수업 준비할 것 정리해 줘", "오늘 회원별 주의사항 알려 줘"];
   return ["이 화면 사용법 알려 줘"];
