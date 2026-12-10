@@ -297,7 +297,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
                 onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && !e.nativeEvent.isComposing) { e.preventDefault(); addPeople(personDraft); } }}
                 onBlur={() => personDraft.trim() && addPeople(personDraft)} />
             </div>
-            {otherTimes.length > 0 && (
+            {!slotTime && otherTimes.length > 0 && (
               <div className="muted" style={{ fontSize: 12 }}>
                 다른 시간대 기존 출석(그대로 유지): {otherTimes.map(([t, ns]) => `${t} ${ns.join(", ")}`).join(" · ")}
               </div>
