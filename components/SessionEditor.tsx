@@ -392,7 +392,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             onKeyDown={(e) => { if (e.key === "Escape") setAskBlock(null); }}>
             <h3 id="askb-title">이 동작 세트를 삭제할까요?</h3>
             <p>
-              <strong>{groups[askBlock].order === "*" ? "스트레칭" : `${groups[askBlock].order}번`}{groups[askBlock].part ? ` · ${groups[askBlock].part}` : ""}</strong>의 줄 {groups[askBlock].items.length}개를 이 수업에서 뺍니다.
+              <strong>{(() => { const g = groups[askBlock]; if (g.order === "*") return /스트레칭|쿨다운/.test(g.part) ? g.part : ["스트레칭", g.part].filter(Boolean).join(" · "); return [`${g.order}번`, g.part].filter(Boolean).join(" · "); })()}</strong>의 줄 {groups[askBlock].items.length}개를 이 수업에서 뺍니다.
               동작 세트 라이브러리에는 영향이 없고, "저장"을 누르기 전까지는 "취소"로 되돌릴 수 있습니다.
             </p>
             <div className="modal-actions">
