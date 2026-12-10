@@ -8,9 +8,9 @@ import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
-export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; new?: string; edit?: string }> }) {
+export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; new?: string; edit?: string; t?: string }> }) {
   const { id } = await params;
-  const { from, new: isNew, edit } = await searchParams;
+  const { from, new: isNew, edit, t } = await searchParams;
   const editing = !!edit;
   const supabase = await createClient();
   const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
@@ -45,7 +45,9 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
     const times = (gs ?? []).filter((g) => g.kind === "그룹" || g.label === "그룹").map((g) => g.start_time);
     scheduled = times.length ? times.join(" · ") : null;
   }
-  const time = s.class_time ?? scheduled;
+  // an all-day group class opened from one time slot (?t=10:10): show only that time
+  const slot = s.kind === "group" && !s.class_time && t && /^\d{2}:\d{2}$/.test(t) ? t : null;
+  const time = s.class_time ?? slot ?? scheduled;
   const setNames: Record<number, string> = Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, v.name]));
   const { data: copiedFrom } = from ? await supabase.from("sessions").select("id, session_date").eq("id", Number(from)).maybeSingle() : { data: null };
   let peopleNames: string[] = [];
@@ -57,7 +59,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
     peopleNames = [...new Set([...(ms ?? []).map((m) => m.name), ...(past ?? []).map((a) => a.attendee as string)])].filter(Boolean);
   }
   const back = member ? `/members/${member.id}` : s.kind === "group" ? "/group" : "/library";
-  const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}${s.class_time ? ` ${s.class_time}` : ""}` : s.title ?? "템플릿";
+  const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}${s.class_time || slot ? ` ${s.class_time || slot}` : ""}` : s.title ?? "템플릿";
 
   return (
     <>
@@ -65,24 +67,25 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         <Link href={back}>← {member ? member.name : s.kind === "group" ? "그룹수업" : "라이브러리"}</Link>
         <h1 style={{ flex: "1 1 280px" }}>{title}{editing && <span className="muted" style={{ fontSize: 15, fontWeight: 500, marginLeft: 10 }}>수정 중</span>}</h1>
         {prev && <Link className="btn small" href={`/sessions/${prev.id}`}>이전 회차 ({fmtDate(prev.session_date)})</Link>}
-        {!editing && <Link className="btn primary" href={`/sessions/${s.id}?edit=1`}>수정</Link>}
+        {!editing && <Link className="btn primary" href={`/sessions/${s.id}?edit=1${slot ? `&t=${slot}` : ""}`}>수정</Link>}
       </header>
       {!editing && (
         <section className="card sv-meta">
           <span><span className="sv-k">날짜</span><strong>{fmtDate(s.session_date)}</strong></span>
-          <span><span className="sv-k">시간</span><strong>{time ?? "미정"}</strong>{!s.class_time && scheduled && <span className="muted" style={{ fontSize: 12, marginLeft: 4 }}>(시간표)</span>}</span>
+          <span><span className="sv-k">시간</span><strong>{time ?? "미정"}</strong>{!s.class_time && !slot && scheduled && <span className="muted" style={{ fontSize: 12, marginLeft: 4 }}>(시간표)</span>}</span>
           {s.equipment && <span><span className="sv-k">기구</span>{s.equipment}</span>}
           {s.purpose && <span><span className="sv-k">목적</span>{s.purpose}</span>}
           {s.memo && <span style={{ flexBasis: "100%" }}><span className="sv-k">메모</span>{s.memo}</span>}
           {s.kind === "group" && (() => {
-            const people = (att ?? []).filter((x) => x.attendee && (!s.class_time || (x.class_time ?? "") === s.class_time));
+            const focus = s.class_time ?? slot;
+            const people = (att ?? []).filter((x) => x.attendee && (!focus || (x.class_time ?? "") === focus));
             const times = [...new Set(people.map((x) => x.class_time ?? ""))].sort();
             return (
               <span style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 6 }}>
                 {people.length === 0 && <span><span className="sv-k">참석 회원</span><span className="muted">기록 없음</span></span>}
                 {times.map((t) => (
                   <span key={t} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                    <span className="sv-k">참석 회원{!s.class_time && t ? ` ${t}` : ""}</span>
+                    <span className="sv-k">참석 회원{!focus && t ? ` ${t}` : ""}</span>
                     <span className="sv-people">{people.filter((x) => (x.class_time ?? "") === t).map((x) => <span key={x.id} className={x.tag ? "chip warn" : "chip"}>{x.attendee}{x.tag ? ` · ${x.tag}` : ""}</span>)}</span>
                   </span>
                 ))}
@@ -117,6 +120,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
               peopleNames={peopleNames}
               label={member ? `${member.name} ${s.session_no ?? ""}회차` : `${fmtDate(s.session_date)} 그룹수업${s.class_time ? ` ${s.class_time}` : ""}`}
               back={back}
+              slotTime={slot}
             />
           ) : (
             <SessionView lines={lines ?? []} setNames={setNames} forbidden={forbiddenWords(member?.cautions)} />

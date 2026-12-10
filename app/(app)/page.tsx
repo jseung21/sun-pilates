@@ -128,7 +128,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                             <div className="sg-top"><span className="sg-time">{r.time}</span><span className="sg-kind">그룹</span>{r.count && <span className="sg-sub">{r.count}</span>}</div>
                             <div className="sg-name">{fromStudio ? r.title : "그룹수업"}</div>
                             {r.names.length > 0 && <div className="sg-sub sg-names">{r.names.join(", ")}</div>}
-                            {g ? <Link className="btn primary small" href={`/sessions/${g.id}`}>수업 보기</Link>
+                            {g ? <Link className="btn primary small" href={`/sessions/${g.id}${!g.class_time && fromStudio ? `?t=${r.time}` : ""}`}>수업 보기</Link>
                               : <form action={create}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>}
                           </div>
                         );

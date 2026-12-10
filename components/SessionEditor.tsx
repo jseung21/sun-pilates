@@ -28,9 +28,9 @@ function eulReul(word: string) {
 }
 const GROUP_TIMES = ["09:10", "10:10", "11:10", "12:10", "13:10", "14:10", "15:10"];
 
-export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [], label = "이 수업", back = "/" }: {
+export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [], label = "이 수업", back = "/", slotTime = null }: {
   session: Session; initialLines: Raw[]; forbidden: string[]; names: string[]; blocks: BlockMeta[]; sources: SourceInfo; originLabel: string;
-  attendance?: Att[]; peopleNames?: string[]; label?: string; back?: string;
+  attendance?: Att[]; peopleNames?: string[]; label?: string; back?: string; slotTime?: string | null;
 }) {
   const router = useRouter();
   const [head, setHead] = useState({
@@ -39,7 +39,9 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   });
   const [lines, setLines] = useState<Line[]>(() => initialLines.map(toLine));
   // group class: attendees for this class's time (rows recorded under other times are kept as they are)
-  const sameTime = (a: Att) => (a.class_time ?? "") === (session.class_time ?? "");
+  // attendance time this screen edits: the class time, or the chosen slot of an all-day group class
+  const attTime = session.class_time ?? slotTime ?? null;
+  const sameTime = (a: Att) => (a.class_time ?? "") === (attTime ?? "");
   const [attendees, setAttendees] = useState<string[]>(() => attendance.filter((a) => sameTime(a) && a.attendee).map((a) => a.attendee as string));
   const [personDraft, setPersonDraft] = useState("");
   const otherTimes = [...attendance.filter((a) => !sameTime(a) && a.attendee).reduce((m, a) => {
@@ -66,7 +68,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   const [ask, setAsk] = useState<null | "save" | "cancel" | "delete">(null);
   const [toast, setToast] = useState("");
   const [deleting, setDeleting] = useState(false);
-  const view = `/sessions/${session.id}`;
+  const view = `/sessions/${session.id}${slotTime ? `?t=${slotTime}` : ""}`;
   async function confirmSave() {
     setAsk(null);
     if (await save()) { setToast("저장했습니다."); setTimeout(() => router.push(view), 700); }
@@ -208,11 +210,11 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     if (session.kind === "group") {
       const tagOf = new Map(attendance.filter(sameTime).map((a) => [a.attendee ?? "", a.tag]));
       let delq = supabase.from("attendance").delete().eq("session_id", session.id);
-      delq = session.class_time ? delq.eq("class_time", session.class_time) : delq.is("class_time", null);
+      delq = attTime ? delq.eq("class_time", attTime) : delq.is("class_time", null);
       const da = await delq;
       if (da.error) { setStatus("error"); setErr(da.error.message); return false; }
       if (attendees.length) {
-        const ia = await supabase.from("attendance").insert(attendees.map((n) => ({ session_id: session.id, class_time: head.class_time || null, attendee: n, tag: tagOf.get(n) ?? null })));
+        const ia = await supabase.from("attendance").insert(attendees.map((n) => ({ session_id: session.id, class_time: head.class_time || slotTime || null, attendee: n, tag: tagOf.get(n) ?? null })));
         if (ia.error) { setStatus("error"); setErr(ia.error.message); return false; }
       }
     }
@@ -281,7 +283,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         </div>
         {session.kind === "group" && (
           <div className="field">
-            <span>참석 회원 <span className="muted" style={{ fontWeight: 400 }}>{attendees.length}명{head.class_time ? ` · ${head.class_time}` : ""}</span></span>
+            <span>참석 회원 <span className="muted" style={{ fontWeight: 400 }}>{attendees.length}명{head.class_time || slotTime ? ` · ${head.class_time || slotTime}` : ""}</span></span>
             <datalist id="people-names">{peopleNames.map((n) => <option key={n} value={n} />)}</datalist>
             <div className="people-box">
               {attendees.map((n) => (
