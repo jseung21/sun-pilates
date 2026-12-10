@@ -98,12 +98,12 @@ export default async function Today() {
                   <div className="row" style={{ gap: 8 }}>
                     <span className="chip accent">개인</span>
                     <strong style={{ fontSize: 16 }}>{s.label}</strong>
-                    {m && <span className="muted">{done ? `${done.session_no}회차 기록 중` : `다음 ${(lastNo.get(m.id) ?? 0) + 1}회차`}</span>}
+                    {m && <span className="muted">{done ? `${done.session_no}회차 · ${done.status === "done" ? "완료" : done.status === "cancelled" ? "취소" : "준비 중"}` : `다음 ${(lastNo.get(m.id) ?? 0) + 1}회차`}</span>}
                   </div>
                   {m?.cautions && <div className="warn"><strong>주의</strong> {m.cautions}</div>}
                   <div className="row" style={{ gap: 8 }}>
                     {done ? (
-                      <Link className="btn primary small" href={`/sessions/${done.id}`}>기록 열기</Link>
+                      <Link className="btn primary small" href={`/sessions/${done.id}`}>오늘 수업 보기</Link>
                     ) : start ? (
                       <form action={start}><SubmitButton className="btn primary small">지난 회차 복사해서 시작</SubmitButton></form>
                     ) : null}
