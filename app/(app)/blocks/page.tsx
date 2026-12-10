@@ -1,23 +1,25 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/util";
+import BlockList from "@/components/BlockList";
 
 export const dynamic = "force-dynamic";
 
-export default async function Blocks({ searchParams }: { searchParams: Promise<{ q?: string; part?: string; kind?: string }> }) {
-  const { q = "", part = "", kind = "" } = await searchParams;
+export default async function Blocks({ searchParams }: { searchParams: Promise<{ q?: string; part?: string; kind?: string; open?: string }> }) {
+  const { q = "", part = "", kind = "", open = "" } = await searchParams;
   const supabase = await createClient();
   let bq = supabase.from("blocks").select("id, name, body_part, kind, equipment, source, history_count, updated_at").order("name").limit(1000);
   const qs = q.replace(/["\\]/g, "");
   if (qs) bq = bq.or(`name.ilike."%${qs}%",body_part.ilike."%${qs}%"`);
   if (part) bq = bq.ilike("body_part", `%${part}%`);
   if (kind) bq = bq.eq("kind", kind);
-  const [{ data: blocks }, lines, used, { data: allParts }] = await Promise.all([
+  const [{ data: blocks }, lines, used, { data: allParts }, { data: names }] = await Promise.all([
     bq,
     fetchAll<{ block_id: number }>((a, b) => supabase.from("block_lines").select("block_id").eq("line_type", "동작").range(a, b)),
     fetchAll<{ source_block_id: number; session_id: number }>((a, b) =>
       supabase.from("session_lines").select("source_block_id, session_id").not("source_block_id", "is", null).range(a, b)),
     supabase.from("blocks").select("body_part").not("body_part", "is", null).limit(1000),
+    supabase.from("exercise_usage").select("exercise").order("personal_count", { ascending: false }).limit(1000),
   ]);
   const moves = new Map<number, number>();
   for (const l of lines) moves.set(l.block_id, (moves.get(l.block_id) ?? 0) + 1);
@@ -56,18 +58,14 @@ export default async function Blocks({ searchParams }: { searchParams: Promise<{
       </div>
 
       <section className="card">
-        <div className="list">
-          {(blocks ?? []).length === 0 && <div className="li muted">동작 세트가 없습니다. "+ 새 동작 세트"으로 만들거나, 수업 기록에서 동작 세트를 저장하세요.</div>}
-          {(blocks ?? []).map((b) => (
-            <Link key={b.id} href={`/blocks/${b.id}`}>
-              <strong style={{ flex: "1 1 260px" }}>{b.name}</strong>
-              {b.kind === "stretch" && <span className="chip">스트레칭</span>}
-              {b.equipment && <span className="muted">{b.equipment}</span>}
-              <span className="muted">동작 {moves.get(b.id) ?? 0}</span>
-              <span className="muted">{[b.history_count ? `기록 ${b.history_count}회` : "", usedIn.get(b.id)?.size ? `앱 ${usedIn.get(b.id)!.size}회` : ""].filter(Boolean).join(" · ")}</span>
-            </Link>
-          ))}
-        </div>
+        <BlockList
+          openId={open ? Number(open) : null}
+          names={(names ?? []).map((n) => n.exercise)}
+          blocks={(blocks ?? []).map((b) => ({
+            id: b.id, name: b.name, kind: b.kind, equipment: b.equipment, moves: moves.get(b.id) ?? 0,
+            usage: [b.history_count ? `기록 ${b.history_count}회` : "", usedIn.get(b.id)?.size ? `앱 ${usedIn.get(b.id)!.size}회` : ""].filter(Boolean).join(" · "),
+          }))}
+        />
       </section>
     </>
   );

@@ -11,7 +11,8 @@ type Block = { id?: number; name: string; body_part: string | null; kind: string
 let seq = 1;
 const toL = (r: Partial<Raw>): L => ({ key: seq++, line_type: r.line_type ?? "동작", step_no: r.step_no ?? null, setup: r.setup ?? "", content: r.content ?? "", note: r.note ?? "" });
 
-export default function BlockEditor({ block, initialLines, names }: { block: Block; initialLines: Raw[]; names: string[] }) {
+/** inline: shown expanded inside the /blocks list (no own datalist, stays on the list after copy/delete). */
+export default function BlockEditor({ block, initialLines, names, inline = false, onDeleted }: { block: Block; initialLines: Raw[]; names: string[]; inline?: boolean; onDeleted?: () => void }) {
   const router = useRouter();
   const [meta, setMeta] = useState({ name: block.name, body_part: block.body_part ?? "", kind: block.kind, equipment: block.equipment ?? "", note: block.note ?? "" });
   const [lines, setLines] = useState<L[]>(() => (initialLines.length ? initialLines.map(toL) : [toL({ step_no: 1 })]));
@@ -43,7 +44,8 @@ export default function BlockEditor({ block, initialLines, names }: { block: Blo
         router.refresh();
       } else {
         const id = await createBlock({ ...body, name: asCopy ? `${body.name} (복제)` : body.name, source: "직접 추가" }, lines);
-        router.push(`/blocks/${id}`);
+        router.push(inline ? `/blocks?open=${id}#b${id}` : `/blocks/${id}`);
+        if (inline) router.refresh();
       }
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
@@ -58,13 +60,14 @@ export default function BlockEditor({ block, initialLines, names }: { block: Blo
     setBusy(true);
     const { error } = await createClient().from("blocks").delete().eq("id", block.id);
     if (error) { setMsg(error.message); setBusy(false); return; }
+    if (inline) { onDeleted?.(); router.refresh(); return; }
     router.push("/blocks");
     router.refresh();
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <datalist id="ex-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
+      {!inline && <datalist id="ex-names">{names.map((n) => <option key={n} value={n} />)}</datalist>}
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="row">
           <label className="field" style={{ flex: "3 1 280px" }}>동작 세트 이름<input className="input" value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} placeholder="예: 코어 · 데드버그 시리즈" /></label>
@@ -100,7 +103,7 @@ export default function BlockEditor({ block, initialLines, names }: { block: Blo
         <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={addLine}>+ 줄 추가</button>
       </section>
 
-      <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)" }}>
+      <div className="row" style={{ position: inline ? "static" : "sticky", bottom: 0, background: inline ? "transparent" : "var(--bg)", padding: inline ? "4px 0 0" : "12px 0", gap: 10, borderTop: inline ? 0 : "1px solid var(--line)" }}>
         <button type="button" className="btn primary" disabled={busy} onClick={() => save()}>{block.id ? "저장" : "동작 세트 만들기"}</button>
         {block.id && <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>복제해서 새 동작 세트</button>}
         {block.id && <button type="button" className="btn" disabled={busy} onClick={remove} onBlur={() => setArmDelete(false)}>{armDelete ? "한 번 더 누르면 삭제" : "동작 세트 삭제"}</button>}

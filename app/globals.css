@@ -133,3 +133,14 @@ table.tbl { width: 100%; border-collapse: collapse; }
 
 .ai-model { padding: 8px 16px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .ai-model select { padding: 6px 8px; font-size: 14px; }
+
+/* accordion list (동작 세트) */
+.acc { border-top: 1px solid var(--line-soft); }
+.acc:first-of-type { border-top: 0; }
+.acc-head { width: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 12px 4px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.acc-head:hover { background: #faf9f6; }
+.acc-caret { flex-shrink: 0; color: var(--muted); transition: transform .15s ease; }
+.acc.open .acc-caret { transform: rotate(90deg); color: var(--accent); }
+.acc.open > .acc-head { background: var(--accent-soft); border-radius: 8px 8px 0 0; }
+.acc-body { padding: 14px 12px 18px; background: #faf9f6; border-radius: 0 0 8px 8px; margin-bottom: 8px; }
+.acc-body .card { box-shadow: none; }
