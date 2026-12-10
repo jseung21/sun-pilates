@@ -93,7 +93,20 @@ export async function deleteSession(form: FormData) {
   const supabase = await createClient();
   const id = Number(form.get("id"));
   const back = String(form.get("back") ?? "/");
-  await supabase.from("sessions").delete().eq("id", id);
+  const slot = String(form.get("slot") ?? "");
+  const { data: s } = await supabase.from("sessions").select("kind, member_id, session_date, class_time, moved_from").eq("id", id).maybeSingle();
+  const { error } = await supabase.from("sessions").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+  // take the lesson's planned slot off the schedule too (and the slot it was dragged away from)
+  if (s?.session_date && (s.kind === "personal" || s.kind === "group")) {
+    const group = s.kind === "group";
+    const time = group ? s.class_time ?? (/^\d{2}:\d{2}$/.test(slot) ? slot : null) : null;
+    const rows = [{ slot_date: s.session_date, slot_time: time, kind: s.kind, member_id: group ? null : s.member_id }];
+    const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(s.moved_from ?? "");
+    if (m) rows.push({ slot_date: m[1], slot_time: group ? m[2] : null, kind: s.kind, member_id: group ? null : s.member_id });
+    await supabase.from("schedule_hidden").insert(rows);
+  }
+  revalidatePath("/");
   revalidatePath(back);
   redirect(back);
 }
@@ -171,4 +184,15 @@ async function sameSlotGroup(supabase: Awaited<ReturnType<typeof createClient>>,
   q = time ? q.eq("class_time", time) : q.is("class_time", null);
   const { data } = await q.order("id").limit(1).maybeSingle();
   return data;
+}
+
+/** Remove a planned slot (no lesson in it) from the schedule. */
+export async function hideScheduleSlot(date: string, time: string | null, kind: string, memberId: number | null) {
+  const supabase = await createClient();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (kind !== "personal" && kind !== "group")) throw new Error("잘못된 일정입니다.");
+  const { error } = await supabase.from("schedule_hidden").insert({
+    slot_date: date, kind, slot_time: kind === "group" && time && /^\d{2}:\d{2}$/.test(time) ? time : null, member_id: kind === "personal" ? memberId : null,
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/");
 }

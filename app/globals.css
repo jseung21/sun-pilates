@@ -283,3 +283,6 @@ table.tbl { width: 100%; border-collapse: collapse; }
 /* lesson view: post-class memo */
 .lesson-memo { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .lesson-memo textarea { width: 100%; resize: vertical; min-height: 72px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
+.sg-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; position: relative; z-index: 2; }
+.btn.sg-hide { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.sg-hide:hover { color: #b3261e; border-color: var(--line); }

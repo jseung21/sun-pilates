@@ -71,7 +71,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         {prev && <Link className="btn small" href={`/sessions/${prev.id}`}>이전 회차 ({fmtDate(prev.session_date)})</Link>}
         {!editing && <Link className="btn primary" href={`/sessions/${s.id}?edit=1${slot ? `&t=${slot}` : ""}`}>수정</Link>}
         {!editing && (
-          <DeleteSessionButton id={s.id} back={back} group={s.kind === "group"}
+          <DeleteSessionButton id={s.id} back={back} group={s.kind === "group"} slot={slot}
             label={member ? `${member.name} ${s.session_no ?? ""}회차 · ${fmtDate(s.session_date)}` : `${fmtDate(s.session_date)} 그룹수업${s.class_time ? ` ${s.class_time}` : slot ? " (그날 공통 수업 전체)" : ""}`} />
         )}
       </header>

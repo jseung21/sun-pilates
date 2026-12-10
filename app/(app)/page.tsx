@@ -1,6 +1,7 @@
 import SubmitButton from "@/components/SubmitButton";
 import SyncButton from "@/components/SyncButton";
 import ScheduleDnD from "@/components/ScheduleDnD";
+import HideSlotButton from "@/components/HideSlotButton";
 import Link from "next/link";
 import { Fragment } from "react";
 import { createClient } from "@/lib/supabase/server";
@@ -29,7 +30,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const fri = addDays(start, 4);
   const HOURS = [9, 10, 11, 12, 13, 14, 15, 16];
 
-  const [{ data: ext }, { data: sess }, { data: sched }, { data: members }, { data: lastRows }, { data: settings }, { count: reviewCount }, { data: movedRows }] = await Promise.all([
+  const [{ data: ext }, { data: sess }, { data: sched }, { data: members }, { data: lastRows }, { data: settings }, { count: reviewCount }, { data: movedRows }, { data: hiddenRows }] = await Promise.all([
     supabase.from("external_lectures").select("id, ext_id, lecture_date, start_time, end_time, kind, title, room, max_trainee, trainee_count, members").gte("lecture_date", start).lte("lecture_date", end).order("start_time"),
     supabase.from("sessions").select("id, kind, member_id, session_no, session_date, class_time, moved_from").gte("session_date", start).lte("session_date", end).in("kind", ["personal", "group"]),
     supabase.from("weekly_schedule").select("weekday, start_time, label, kind, member_id").order("start_time"),
@@ -39,7 +40,10 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     supabase.from("sessions").select("id", { count: "exact", head: true }).like("needs_review", "요일 불일치%"),
     // lessons dragged away from a planned slot of this week (they may now sit in another week)
     supabase.from("sessions").select("kind, member_id, moved_from").gte("moved_from", start).lte("moved_from", `${end} 99`),
+    // planned slots whose lesson was deleted
+    supabase.from("schedule_hidden").select("slot_date, slot_time, kind, member_id").gte("slot_date", start).lte("slot_date", end),
   ]);
+  const hidden = (hiddenRows ?? []) as { slot_date: string; slot_time: string | null; kind: string; member_id: number | null }[];
   const movedAway = new Set((movedRows ?? []).map((x) => `${x.kind === "group" ? "g" : `p${x.member_id}`}|${x.moved_from}`));
 
   const byNorm = new Map<string, Member>();
@@ -92,7 +96,13 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
       if (!hit) return r;
       used.add(hit.id);
       return { ...r, session: hit, time: hit.class_time ?? r.time };
-    }).filter((r) => r.session || !movedAway.has(`${r.kind === "group" ? "g" : `p${r.member?.id}`}|${date} ${r.time}`)); // planned slot whose lesson was moved elsewhere
+    }).filter((r) => r.session || !movedAway.has(`${r.kind === "group" ? "g" : `p${r.member?.id}`}|${date} ${r.time}`)) // planned slot whose lesson was moved elsewhere
+      .filter((r) => r.session || !hidden.some((h) => h.slot_date === date && h.kind === r.kind && (r.kind === "group" ? h.slot_time === r.time : h.member_id != null && h.member_id === r.member?.id)));
+    // a deleted whole-day group class took the day's first open group slot
+    for (const h of hidden.filter((h) => h.slot_date === date && h.kind === "group" && !h.slot_time)) {
+      const i = out.findIndex((r) => r.kind === "group" && !r.session);
+      if (i >= 0) out.splice(i, 1);
+    }
     for (const x of pool) {
       if (used.has(x.id)) continue;
       const m = x.member_id ? mById.get(x.member_id) ?? null : null;
@@ -157,7 +167,12 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                             <div className="sg-top"><span className="sg-time">{r.time}</span><span className="sg-kind">그룹</span>{r.count && <span className="sg-sub">{r.count}</span>}</div>
                             <div className="sg-name">{fromStudio ? r.title : "그룹수업"}</div>
                             {r.names.length > 0 && <div className="sg-sub sg-names">{r.names.join(", ")}</div>}
-                            {!g && <form action={create}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>}
+                            {!g && (
+                              <div className="sg-actions">
+                                <form action={create}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>
+                                <HideSlotButton date={r.date} time={r.time} kind="group" memberId={null} label={`${fmtDate(r.date)} ${r.time} 그룹수업`} />
+                              </div>
+                            )}
                           </div>
                         );
                       }
@@ -174,9 +189,13 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                           </div>
                           <div className="sg-name">{m ? <Link href={`/members/${m.id}`}>{r.title}</Link> : r.title}</div>
                           <div className="sg-sub">{m ? (done ? `${done.session_no}회차` : `다음 ${(lastNo.get(m.id) ?? 0) + 1}회차`) : r.names.length ? "앱에 없는 회원" : ""}</div>
-                          {done ? null
-                            : startLesson ? <form action={startLesson}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>
-                            : r.names.length ? <Link className="btn small" href="/members/new">회원 추가</Link> : null}
+                          {!done && (
+                            <div className="sg-actions">
+                              {startLesson ? <form action={startLesson}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>
+                                : r.names.length ? <Link className="btn small" href="/members/new">회원 추가</Link> : null}
+                              {m && <HideSlotButton date={r.date} time={r.time} kind="personal" memberId={m.id} label={`${fmtDate(r.date)} ${r.time} ${r.title}`} />}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
