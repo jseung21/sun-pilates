@@ -8,9 +8,9 @@ import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
-export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; new?: string; edit?: string; t?: string }> }) {
+export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; new?: string; edit?: string; t?: string; existing?: string }> }) {
   const { id } = await params;
-  const { from, new: isNew, edit, t } = await searchParams;
+  const { from, new: isNew, edit, t, existing } = await searchParams;
   const editing = !!edit;
   const supabase = await createClient();
   const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
@@ -93,6 +93,11 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
             );
           })()}
         </section>
+      )}
+      {editing && existing && (
+        <div className="warn" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>
+          <strong>이미 있는 수업을 열었습니다</strong> — 같은 {s.kind === "group" ? "날짜·시간의 그룹수업" : "날 이 회원의 수업"}이 있어서 새로 만들지 않았습니다. 다른 수업이 필요하면 여기서 날짜·시간을 바꿔 저장하세요.
+        </div>
       )}
       {editing && isNew && s.kind === "group" && (
         <div className="warn" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>

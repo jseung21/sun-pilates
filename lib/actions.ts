@@ -25,6 +25,10 @@ export async function startPersonalSession(memberId: number, date?: string, time
     .order("session_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false })
     .limit(1).maybeSingle();
   const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayKST();
+  // one personal lesson per member per day: open the existing one instead of making a duplicate
+  const { data: existing } = await supabase.from("sessions").select("id")
+    .eq("kind", "personal").eq("member_id", memberId).eq("session_date", day).order("id").limit(1).maybeSingle();
+  if (existing) redirect(`/sessions/${existing.id}?edit=1&existing=1`);
   const { data: slot } = time ? { data: { start_time: time } } : await supabase.from("weekly_schedule").select("start_time")
     .eq("member_id", memberId).eq("weekday", weekdayOf(day)).order("start_time").limit(1).maybeSingle();
   const { data: created, error } = await supabase
@@ -102,6 +106,14 @@ export async function copyGroupSession(fromId: number, time: string | null) {
   if (e1 || !src) throw e1 ?? new Error("복사할 수업을 찾지 못했습니다.");
   const today = todayKST();
   const [, m, d] = today.split("-").map(Number);
+  const dup = await sameSlotGroup(supabase, today, time);
+  if (dup) {
+    const { count } = await supabase.from("session_lines").select("id", { count: "exact", head: true }).eq("session_id", dup.id);
+    if (count) redirect(`/sessions/${dup.id}?edit=1&existing=1`);
+    await supabase.from("sessions").update({ equipment: src.equipment, purpose: src.purpose }).eq("id", dup.id);
+    await copyLines(supabase, src.id, dup.id);
+    redirect(`/sessions/${dup.id}?edit=1&from=${src.id}`);
+  }
   const { data: created, error } = await supabase
     .from("sessions")
     .insert({ kind: "group", session_date: today, date_raw: `${m}/${d}`, class_time: time, status: "planned", equipment: src.equipment, purpose: src.purpose })
@@ -132,6 +144,8 @@ export async function createGroupSession() {
 export async function createGroupSessionAt(date: string, time: string | null) {
   const supabase = await createClient();
   const [, m, d] = date.split("-").map(Number);
+  const dup = await sameSlotGroup(supabase, date, time);
+  if (dup) redirect(`/sessions/${dup.id}?edit=1&existing=1`);
   const { data: created, error } = await supabase
     .from("sessions")
     .insert({ kind: "group", session_date: date, date_raw: `${m}/${d}`, class_time: time, status: "planned" })
@@ -149,4 +163,12 @@ export async function createGroupSessionAt(date: string, time: string | null) {
   revalidatePath("/");
   revalidatePath("/group");
   redirect(`/sessions/${created.id}?edit=1&new=1`);
+}
+
+/** Group lesson already on that date and time (or the day's shared lesson when no time is given). */
+async function sameSlotGroup(supabase: Awaited<ReturnType<typeof createClient>>, date: string, time: string | null) {
+  let q = supabase.from("sessions").select("id").eq("kind", "group").eq("session_date", date);
+  q = time ? q.eq("class_time", time) : q.is("class_time", null);
+  const { data } = await q.order("id").limit(1).maybeSingle();
+  return data;
 }
