@@ -17,8 +17,9 @@ export async function POST(req: Request) {
   const end = endD.toISOString().slice(0, 10);
 
   const { data: s } = await sb.from("app_settings").select("*").maybeSingle();
-  if (!s?.sm_mobile || !s?.sm_password_enc || !s?.sm_studio_id || !s?.sm_staff_name) {
-    return Response.json({ ok: false, message: "설정 화면에서 스튜디오메이트 로그인 정보를 먼저 저장하세요." }, { status: 400 });
+  const missing = [!s?.sm_mobile && "휴대폰 번호", !s?.sm_password_enc && "비밀번호", !s?.sm_studio_id && "스튜디오 번호", !s?.sm_staff_name && "강사 이름"].filter(Boolean);
+  if (!s || missing.length) {
+    return Response.json({ ok: false, message: `설정 화면에서 스튜디오메이트 ${missing.join("·") || "로그인 정보"}를 먼저 저장하세요.` }, { status: 400 });
   }
 
   let message = "";

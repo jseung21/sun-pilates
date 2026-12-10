@@ -1,7 +1,9 @@
 import "server-only";
 
 /** Minimal client for the StudioMate staff web API (unofficial: the same calls the staff web app makes). */
-const API = "https://api.studiomate.kr/v2";
+const HOST = "https://api.studiomate.kr";
+/** Same request headers the staff web app sends (its axios defaults). */
+const HEADERS = { Accept: "application/json", "Cache-Control": "no-cache", "web-version": "1.0.23" };
 
 export type SmLecture = {
   ext_id: string; lecture_date: string; start_time: string; end_time: string | null;
@@ -15,9 +17,9 @@ async function readJson(r: Response) {
 }
 
 export async function smLogin(mobile: string, password: string, studioId: number): Promise<string> {
-  const r = await fetch(`${API}/staff/login`, {
+  const r = await fetch(`${HOST}/staff/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: { ...HEADERS, "Content-Type": "application/json" },
     body: JSON.stringify({ mobile, password, studio_id: studioId }),
     cache: "no-store",
   });
@@ -31,8 +33,8 @@ export async function smLogin(mobile: string, password: string, studioId: number
 const SKIP = new Set(["cancel", "canceled", "cancelled"]);
 
 export async function smWeek(token: string, start: string, end: string, staffName: string): Promise<SmLecture[]> {
-  const url = `${API}/staff/lectures/calendar?start_date=${start}&end_date=${end}&limit=300&page=1&with=${encodeURIComponent("bookings.member;staff")}`;
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }, cache: "no-store" });
+  const url = `${HOST}/v2/staff/lectures/calendar?start_date=${start}&end_date=${end}&limit=300&page=1&with=${encodeURIComponent("bookings.member;staff")}`;
+  const r = await fetch(url, { headers: { ...HEADERS, Authorization: `Bearer ${token}` }, cache: "no-store" });
   const j = await readJson(r);
   if (!r.ok) throw new Error(`스튜디오메이트 일정 조회 실패 (${r.status}): ${j?.message ?? ""}`);
   const rows: Record<string, unknown>[] = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : [];

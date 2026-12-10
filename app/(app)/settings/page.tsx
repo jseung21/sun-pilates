@@ -34,7 +34,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </div>
         <div className="row">
           <label className="field" style={{ flex: "1 1 200px" }}>로그인 휴대폰 번호
-            <input className="input" name="mobile" inputMode="tel" autoComplete="off" defaultValue={s?.sm_mobile ?? ""} placeholder="01012345678" />
+            <input className="input" name="mobile" inputMode="tel" autoComplete="off" defaultValue={s?.sm_mobile ?? ""} placeholder="예: 010-0000-0000 (스튜디오메이트 로그인 ID)" />
           </label>
           <label className="field" style={{ flex: "1 1 200px" }}>비밀번호
             <input className="input" name="password" type="password" autoComplete="new-password" placeholder={hasPw ? "저장됨 — 바꿀 때만 입력" : "스튜디오메이트 비밀번호"} />
