@@ -16,7 +16,7 @@ async function copyLines(supabase: Awaited<ReturnType<typeof createClient>>, fro
 }
 
 /** New personal session: next 회차, today's date, copy of the latest session's lines. */
-export async function startPersonalSession(memberId: number) {
+export async function startPersonalSession(memberId: number, date?: string, time?: string) {
   const supabase = await createClient();
   const { data: last } = await supabase
     .from("sessions")
@@ -24,12 +24,13 @@ export async function startPersonalSession(memberId: number) {
     .eq("kind", "personal").eq("member_id", memberId).not("session_no", "is", null)
     .order("session_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false })
     .limit(1).maybeSingle();
-  const { data: slot } = await supabase.from("weekly_schedule").select("start_time")
-    .eq("member_id", memberId).eq("weekday", weekdayOf(todayKST())).order("start_time").limit(1).maybeSingle();
+  const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayKST();
+  const { data: slot } = time ? { data: { start_time: time } } : await supabase.from("weekly_schedule").select("start_time")
+    .eq("member_id", memberId).eq("weekday", weekdayOf(day)).order("start_time").limit(1).maybeSingle();
   const { data: created, error } = await supabase
     .from("sessions")
     .insert({
-      kind: "personal", member_id: memberId, session_date: todayKST(), class_time: slot?.start_time ?? null, status: "planned",
+      kind: "personal", member_id: memberId, session_date: day, class_time: slot?.start_time ?? null, status: "planned",
       session_no: (last?.session_no ?? 0) + 1, cycle_no: last?.cycle_no ?? 1,
       equipment: last?.equipment ?? null, purpose: last?.purpose ?? null,
     })
@@ -124,5 +125,19 @@ export async function createGroupSession() {
   if (error) throw error;
   revalidatePath("/group");
   revalidatePath("/");
+  redirect(`/sessions/${created.id}?edit=1&new=1`);
+}
+
+/** Blank group class for a given date and time (from the weekly schedule screen); opens it for editing. */
+export async function createGroupSessionAt(date: string, time: string | null) {
+  const supabase = await createClient();
+  const [, m, d] = date.split("-").map(Number);
+  const { data: created, error } = await supabase
+    .from("sessions")
+    .insert({ kind: "group", session_date: date, date_raw: `${m}/${d}`, class_time: time, status: "planned" })
+    .select("id").single();
+  if (error) throw error;
+  revalidatePath("/");
+  revalidatePath("/group");
   redirect(`/sessions/${created.id}?edit=1&new=1`);
 }

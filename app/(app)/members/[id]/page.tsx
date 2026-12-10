@@ -51,7 +51,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
   const max = top[0]?.[1] ?? 1;
   const numbered = sessions.filter((s) => s.session_no != null);
   const shown = all ? sessions : sessions.slice(0, 12);
-  const start = startPersonalSession.bind(null, m.id);
+  const start = startPersonalSession.bind(null, m.id, undefined, undefined);
   const first = numbered.length ? numbered[numbered.length - 1].session_date : null;
 
   return (
