@@ -110,7 +110,7 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
         {lines && lines.length === 0 && <div className="muted" style={{ fontSize: 13 }}>이 날은 동작 기록이 없습니다.</div>}
         {groups.map((g, i) => (
           <div key={i} className="gseq">
-            <div className="gseq-head">{g.order === "*" ? "스트레칭" : g.order ? `${g.order}.` : ""} {g.part}</div>
+            <div className="gseq-head">{g.order === "*" ? (/스트레칭|쿨다운/.test(g.part) ? g.part : `스트레칭 ${g.part}`.trim()) : `${g.order ? `${g.order}. ` : ""}${g.part}`}</div>
             {g.items.map((l, j) => (
               <div key={j} className={l.line_type === "동작" ? "gseq-line" : "gseq-line muted"}>
                 {l.line_type === "동작" && l.step_no != null ? `${l.step_no}) ` : ""}{l.content || l.setup}{l.note ? <span className="muted"> · {l.note}</span> : null}
