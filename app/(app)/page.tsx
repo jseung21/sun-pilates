@@ -1,6 +1,7 @@
 import SubmitButton from "@/components/SubmitButton";
 import SyncButton from "@/components/SyncButton";
 import Link from "next/link";
+import { Fragment } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createGroupSessionAt, startPersonalSession } from "@/lib/actions";
 import { fmtDate, todayKST, weekdayOf } from "@/lib/util";
@@ -23,7 +24,9 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const today = todayKST();
   const start = mondayOf(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today);
   const end = addDays(start, 6);
-  const days = ORDER.map((_, i) => addDays(start, i));
+  const days = [0, 1, 2, 3, 4].map((i) => addDays(start, i)); // 월~금
+  const fri = addDays(start, 4);
+  const HOURS = [9, 10, 11, 12, 13, 14, 15, 16];
 
   const [{ data: ext }, { data: sess }, { data: sched }, { data: members }, { data: lastRows }, { data: settings }, { count: reviewCount }] = await Promise.all([
     supabase.from("external_lectures").select("id, ext_id, lecture_date, start_time, end_time, kind, title, room, max_trainee, trainee_count, members").gte("lecture_date", start).lte("lecture_date", end).order("start_time"),
@@ -76,7 +79,9 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     return out.sort((a, b) => a.time.localeCompare(b.time));
   };
 
-  const range = `${Number(start.slice(5, 7))}월 ${Number(start.slice(8, 10))}일 ~ ${start.slice(5, 7) === end.slice(5, 7) ? "" : `${Number(end.slice(5, 7))}월 `}${Number(end.slice(8, 10))}일`;
+  const range = `${Number(start.slice(5, 7))}월 ${Number(start.slice(8, 10))}일 ~ ${start.slice(5, 7) === fri.slice(5, 7) ? "" : `${Number(fri.slice(5, 7))}월 `}${Number(fri.slice(8, 10))}일`;
+  const hourOf = (t: string) => Math.min(16, Math.max(9, Number(t.slice(0, 2)) || 9));
+  const byDay = new Map(days.map((d) => [d, rowsFor(d)]));
   const thisWeek = mondayOf(today);
 
   return (
@@ -98,64 +103,63 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
         <div className="muted" style={{ fontSize: 13 }}>이 주는 아직 스튜디오메이트에서 가져오지 않아 앱의 주간 시간표 기준으로 보여 줍니다.</div>
       )}
 
-      {days.map((date) => {
-        const rows = rowsFor(date);
-        const isToday = date === today;
-        return (
-          <section key={date} className={isToday ? "sched-day today" : "sched-day"} id={isToday ? "today" : undefined}>
-            <h2 className="sched-day-head">
-              {fmtDate(date)}{isToday && <span className="chip accent" style={{ marginLeft: 8 }}>오늘</span>}
-              <span className="muted" style={{ fontSize: 13, fontWeight: 400, marginLeft: 8 }}>{rows.length ? `개인 ${rows.filter((r) => r.kind === "personal").length} · 그룹 ${rows.filter((r) => r.kind === "group").length}` : "수업 없음"}</span>
-            </h2>
-            {rows.map((r, i) => {
-              if (r.kind === "group") {
-                const g = groupSession(r.date, fromStudio ? r.time : null);
-                const create = createGroupSessionAt.bind(null, r.date, fromStudio ? r.time : null);
+      <div className="sg-wrap">
+        <div className="sg" role="grid" aria-label="주간 스케줄">
+          <div className="sg-corner" />
+          {days.map((date) => (
+            <div key={date} className={date === today ? "sg-day today" : "sg-day"} role="columnheader">
+              <strong>{weekdayOf(date)}</strong> <span>{Number(date.slice(5, 7))}/{Number(date.slice(8, 10))}</span>
+              {date === today && <span className="chip accent" style={{ marginLeft: 6 }}>오늘</span>}
+            </div>
+          ))}
+          {HOURS.map((h) => (
+            <Fragment key={h}>
+              <div className="sg-hour" role="rowheader">{String(h).padStart(2, "0")}:00</div>
+              {days.map((date) => {
+                const cell = (byDay.get(date) ?? []).filter((r) => hourOf(r.time) === h);
                 return (
-                  <article key={i} className="card row" style={{ alignItems: "flex-start" }}>
-                    <div style={{ width: 60, fontWeight: 700 }}>{r.time}</div>
-                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
-                      <div className="row" style={{ gap: 8 }}>
-                        <span className="chip accent">그룹</span>
-                        {fromStudio && <strong style={{ fontSize: 16 }}>{r.title}</strong>}
-                        {r.count && <span className="muted">{r.count}</span>}
-                      </div>
-                      {r.names.length > 0 && <div className="muted" style={{ fontSize: 13 }}>{r.names.join(", ")}</div>}
-                      <div className="row" style={{ gap: 8 }}>
-                        {g ? <Link className="btn primary small" href={`/sessions/${g.id}`}>수업 보기</Link>
-                          : <form action={create}><SubmitButton className="btn small">수업 생성</SubmitButton></form>}
-                      </div>
-                    </div>
-                  </article>
-                );
-              }
-              const m = r.member;
-              const done = m ? personalSession(m.id, r.date) : undefined;
-              const startLesson = m ? startPersonalSession.bind(null, m.id, r.date, r.time) : null;
-              return (
-                <article key={i} className="card row" style={{ alignItems: "flex-start" }}>
-                  <div style={{ width: 60, fontWeight: 700 }}>{r.time}</div>
-                  <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
-                    <div className="row" style={{ gap: 8 }}>
-                      <span className="chip accent">개인</span>
-                      <strong style={{ fontSize: 16 }}>{r.title}</strong>
-                      {m && <span className="muted">{done ? `${done.session_no}회차` : `다음 ${(lastNo.get(m.id) ?? 0) + 1}회차`}</span>}
-                      {!m && r.names.length > 0 && <span className="muted" style={{ fontSize: 13 }}>앱에 없는 회원</span>}
-                    </div>
-                    {m?.cautions && <div className="warn"><strong>주의</strong> {m.cautions}</div>}
-                    <div className="row" style={{ gap: 8 }}>
-                      {done ? <Link className="btn primary small" href={`/sessions/${done.id}`}>수업 보기</Link>
-                        : startLesson ? <form action={startLesson}><SubmitButton className="btn primary small">지난 회차 복사해서 수업 생성</SubmitButton></form> : null}
-                      {m ? <Link className="btn small" href={`/members/${m.id}`}>회원 카드</Link>
-                        : r.names.length > 0 ? <Link className="btn small" href="/members/new">회원 추가</Link> : null}
-                    </div>
+                  <div key={date + h} className={date === today ? "sg-cell today" : "sg-cell"} role="gridcell">
+                    {cell.map((r, i) => {
+                      if (r.kind === "group") {
+                        const g = groupSession(r.date, fromStudio ? r.time : null);
+                        const create = createGroupSessionAt.bind(null, r.date, fromStudio ? r.time : null);
+                        return (
+                          <div key={i} className="sg-card group" title={r.names.join(", ") || undefined}>
+                            <div className="sg-top"><span className="sg-time">{r.time}</span><span className="sg-kind">그룹</span>{r.count && <span className="sg-sub">{r.count}</span>}</div>
+                            <div className="sg-name">{fromStudio ? r.title : "그룹수업"}</div>
+                            {r.names.length > 0 && <div className="sg-sub sg-names">{r.names.join(", ")}</div>}
+                            {g ? <Link className="btn primary small" href={`/sessions/${g.id}`}>수업 보기</Link>
+                              : <form action={create}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>}
+                          </div>
+                        );
+                      }
+                      const m = r.member;
+                      const done = m ? personalSession(m.id, r.date) : undefined;
+                      const startLesson = m ? startPersonalSession.bind(null, m.id, r.date, r.time) : null;
+                      return (
+                        <div key={i} className="sg-card personal">
+                          <div className="sg-top">
+                            <span className="sg-time">{r.time}</span><span className="sg-kind">개인</span>
+                            {m?.cautions && <span className="chip warn" title={m.cautions} style={{ padding: "1px 6px", fontSize: 11 }}>주의</span>}
+                          </div>
+                          <div className="sg-name">{m ? <Link href={`/members/${m.id}`}>{r.title}</Link> : r.title}</div>
+                          <div className="sg-sub">{m ? (done ? `${done.session_no}회차` : `다음 ${(lastNo.get(m.id) ?? 0) + 1}회차`) : r.names.length ? "앱에 없는 회원" : ""}</div>
+                          {done ? <Link className="btn primary small" href={`/sessions/${done.id}`}>수업 보기</Link>
+                            : startLesson ? <form action={startLesson}><SubmitButton className="btn small" pendingText="만드는 중…">수업 생성</SubmitButton></form>
+                            : r.names.length ? <Link className="btn small" href="/members/new">회원 추가</Link> : null}
+                        </div>
+                      );
+                    })}
                   </div>
-                </article>
-              );
-            })}
-          </section>
-        );
-      })}
+                );
+              })}
+            </Fragment>
+          ))}
+        </div>
+      </div>
+      <div className="muted" style={{ fontSize: 12 }}>
+        <span className="sg-legend personal" /> 개인 <span className="sg-legend group" style={{ marginLeft: 10 }} /> 그룹 · "수업 생성"은 지난 회차(그룹은 빈 수업)로 그 날짜·시간 수업을 만듭니다. "주의"에 마우스를 올리면 금기·주의 내용이 보입니다.
+      </div>
 
       {(reviewCount ?? 0) > 0 && (
         <section className="card">
