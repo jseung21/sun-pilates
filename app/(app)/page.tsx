@@ -73,10 +73,8 @@ export default async function Today() {
               <div style={{ width: 60, fontWeight: 700 }}>{groupSlots[0].start_time}</div>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
                 <div className="row" style={{ gap: 8 }}>
-                  <span className="chip">그룹 {groupSlots.length}타임</span>
-                  {groupToday || groupBySlot.size ? <span className="chip accent">시퀀스 있음</span> : <span className="chip warn">시퀀스 미작성</span>}
+                  <span className="chip accent">그룹</span>
                 </div>
-                <div className="muted">{groupSlots.map((g) => g.start_time).join(" · ")}</div>
                 <div className="row" style={{ gap: 8 }}>
                   {groupToday || groupBySlot.size ? (
                     <Link className="btn primary small" href={`/sessions/${(groupToday ?? [...groupBySlot.values()][0]).id}`}>수업 보기</Link>
@@ -106,7 +104,7 @@ export default async function Today() {
                     {done ? (
                       <Link className="btn primary small" href={`/sessions/${done.id}`}>수업 보기</Link>
                     ) : start ? (
-                      <form action={start}><SubmitButton className="btn primary small">지난 회차 복사해서 시작</SubmitButton></form>
+                      <form action={start}><SubmitButton className="btn primary small">지난 회차 복사해서 수업 생성</SubmitButton></form>
                     ) : null}
                     {m && <Link className="btn small" href={`/members/${m.id}`}>회원 카드</Link>}
                   </div>
