@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { startPersonalSession } from "@/lib/actions";
 import MemberForm from "@/components/MemberForm";
-import { fetchAll, fmtDate } from "@/lib/util";
+import MemberLessons from "@/components/MemberLessons";
+import { fetchAll, forbiddenWords } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,8 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
     );
   }
 
-  const sessions = await fetchAll<{ id: number; session_no: number | null; cycle_no: number | null; session_date: string | null; date_raw: string | null; equipment: string | null; purpose: string | null; status: string }>((a, b) =>
-    supabase.from("sessions").select("id, session_no, cycle_no, session_date, date_raw, equipment, purpose, status")
+  const sessions = await fetchAll<{ id: number; session_no: number | null; cycle_no: number | null; session_date: string | null; date_raw: string | null; class_time: string | null; equipment: string | null; purpose: string | null; memo: string | null }>((a, b) =>
+    supabase.from("sessions").select("id, session_no, cycle_no, session_date, date_raw, class_time, equipment, purpose, memo")
       .eq("kind", "personal").eq("member_id", memberId)
       .order("session_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).range(a, b));
   const ids = sessions.map((s) => s.id);
@@ -89,17 +90,10 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
           )}
           <section className="card">
             <div className="row" style={{ marginBottom: 6 }}><h2 style={{ margin: 0, flex: 1 }}>수업 기록</h2>{!all && sessions.length > 12 && <Link href={`/members/${m.id}?all=1`}>전체 {sessions.length}개 보기</Link>}</div>
-            <div className="list">
-              {shown.map((s) => (
-                <Link key={s.id} href={`/sessions/${s.id}`}>
-                  <span style={{ width: 100, fontWeight: 700 }}>{s.session_no ? `${s.session_no}회차` : "회차 없음"}<span className="muted" style={{ display: "block", fontWeight: 400 }}>{s.session_date ? fmtDate(s.session_date) : s.date_raw ?? ""}</span></span>
-                  <span style={{ flex: "1 1 200px", fontSize: 14, color: "var(--ink-2)" }}>{s.equipment ?? ""}{s.purpose ? ` · ${s.purpose}` : ""}</span>
-                  <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                    {[...(partsBySession.get(s.id) ?? [])].slice(0, 3).map((p) => <span key={p} className="chip">{p}</span>)}
-                  </span>
-                </Link>
-              ))}
-            </div>
+            <MemberLessons forbidden={forbiddenWords(m.cautions)} rows={shown.map((s) => ({
+              id: s.id, session_no: s.session_no, session_date: s.session_date, date_raw: s.date_raw, class_time: s.class_time,
+              equipment: s.equipment, purpose: s.purpose, memo: s.memo, parts: [...(partsBySession.get(s.id) ?? [])],
+            }))} />
           </section>
         </div>
       </div>
