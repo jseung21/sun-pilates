@@ -77,7 +77,7 @@ export default async function Today() {
                 </div>
                 <div className="row" style={{ gap: 8 }}>
                   {groupToday || groupBySlot.size ? (
-                    <Link className="btn primary small" href={`/sessions/${(groupToday ?? [...groupBySlot.values()][0]).id}`}>수업 보기</Link>
+                    <Link className="btn primary small" href={`/sessions/${(groupBySlot.get(groupSlots[0].start_time) ?? groupToday ?? [...groupBySlot.values()][0]).id}`}>수업 보기</Link>
                   ) : (
                     <form action={startGroupSession}><SubmitButton className="btn small">지난 그룹 시퀀스 복사해서 시작</SubmitButton></form>
                   )}

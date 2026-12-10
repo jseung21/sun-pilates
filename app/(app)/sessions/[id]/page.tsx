@@ -35,10 +35,15 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
     }
   }
   // personal lessons without a saved time: use the member's timetable slot for that weekday
+  // group classes shared by all time slots: the group times of that weekday's timetable
   let scheduled: string | null = null;
   if (!s.class_time && s.member_id && s.session_date) {
     const { data: slot } = await supabase.from("weekly_schedule").select("start_time").eq("member_id", s.member_id).eq("weekday", weekdayOf(s.session_date)).order("start_time").limit(1).maybeSingle();
     scheduled = slot?.start_time ?? null;
+  } else if (!s.class_time && s.kind === "group" && s.session_date) {
+    const { data: gs } = await supabase.from("weekly_schedule").select("start_time, kind, label").eq("weekday", weekdayOf(s.session_date)).order("start_time");
+    const times = (gs ?? []).filter((g) => g.kind === "그룹" || g.label === "그룹").map((g) => g.start_time);
+    scheduled = times.length ? times.join(" · ") : null;
   }
   const time = s.class_time ?? scheduled;
   const setNames: Record<number, string> = Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, v.name]));
