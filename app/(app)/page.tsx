@@ -35,7 +35,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     supabase.from("weekly_schedule").select("weekday, start_time, label, kind, member_id").order("start_time"),
     supabase.from("members").select("id, name, cautions"),
     supabase.from("sessions").select("member_id, session_no").eq("kind", "personal").not("session_no", "is", null).order("session_no", { ascending: false }).limit(3000),
-    supabase.from("app_settings").select("sm_last_sync_at").maybeSingle(),
+    supabase.from("app_settings").select("sm_last_sync_at, sm_subdomain").maybeSingle(),
     supabase.from("sessions").select("id", { count: "exact", head: true }).like("needs_review", "요일 불일치%"),
     // lessons dragged away from a planned slot of this week (they may now sit in another week)
     supabase.from("sessions").select("kind, member_id, moved_from").gte("moved_from", start).lte("moved_from", `${end} 99`),
@@ -123,11 +123,11 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
             <Link className="btn small" href={`/?w=${addDays(start, 7)}`} aria-label="다음 주">다음 주 ›</Link>
           </div>
         </div>
-        <SyncButton start={start} last={lastSync} />
+        <SyncButton subdomain={settings?.sm_subdomain || "haum-pdc"} last={lastSync} />
       </header>
 
       {!fromStudio && (
-        <div className="muted" style={{ fontSize: 13 }}>이 주는 아직 스튜디오메이트에서 가져오지 않아 앱의 주간 시간표 기준으로 보여 줍니다.</div>
+        <div className="muted" style={{ fontSize: 13 }}>이 주는 아직 스튜디오메이트에서 받지 않아 앱의 주간 시간표 기준으로 보여 줍니다.</div>
       )}
 
       <div className="sg-wrap">
