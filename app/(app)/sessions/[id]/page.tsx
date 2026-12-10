@@ -8,8 +8,9 @@ import { blockSignature, fmtDate, forbiddenWords } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
-export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
   const { id } = await params;
+  const { from } = await searchParams;
   const supabase = await createClient();
   const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
   if (!s) notFound();
@@ -32,6 +33,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       if (b) sources[id] = { name: b.name, sig: blockSignature((bl ?? []).filter((l) => l.block_id === id)) };
     }
   }
+  const { data: copiedFrom } = from ? await supabase.from("sessions").select("id, session_date").eq("id", Number(from)).maybeSingle() : { data: null };
   const back = member ? `/members/${member.id}` : s.kind === "group" ? "/group" : "/library";
   const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}` : s.title ?? "템플릿";
 
@@ -46,6 +48,11 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
           <button className="btn small">이 기록 삭제</button>
         </form>
       </header>
+      {copiedFrom && (
+        <div className="warn" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>
+          <strong>새 그룹수업</strong> — <Link href={`/sessions/${copiedFrom.id}`}>{fmtDate(copiedFrom.session_date)} 수업</Link>의 시퀀스를 복사해 오늘 날짜로 만들었습니다. 날짜·기구·목적과 동작을 확인하고 저장하세요.
+        </div>
+      )}
       {s.needs_review && <div className="warn">가져오기 확인 필요: {s.needs_review} (원본 표기 {s.date_raw})</div>}
       <div className="cols">
         <div className="col-2" style={{ flex: "3 1 560px" }}>

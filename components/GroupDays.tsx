@@ -1,0 +1,124 @@
+"use client";
+import Link from "next/link";
+import { Fragment, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { copyGroupSession } from "@/lib/actions";
+import SubmitButton from "@/components/SubmitButton";
+import { fmtDate } from "@/lib/util";
+
+export type Slot = { time: string; names: string[]; tags: string[]; planned: boolean };
+export type GroupDay = { id: number; date: string | null; equipment: string | null; purpose: string | null; review: string | null; moves: number; people: number; slots: Slot[] };
+type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null };
+
+const cache = new Map<number, Promise<Line[]>>();
+function loadLines(id: number) {
+  if (!cache.has(id)) {
+    cache.set(id, (async () => {
+      const { data, error } = await createClient().from("session_lines")
+        .select("block_order, body_part, setup, line_type, step_no, content, note").eq("session_id", id).order("line_no").limit(1000);
+      if (error) { cache.delete(id); throw new Error(error.message); }
+      return (data ?? []) as Line[];
+    })());
+  }
+  return cache.get(id)!;
+}
+
+export default function GroupDays({ days }: { days: GroupDay[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (!days.length) return <div className="list"><div className="li muted">이 달의 그룹수업 기록이 없습니다.</div></div>;
+  return (
+    <div className="list">
+      {days.map((d) => {
+        const slots = d.slots.length ? d.slots : [{ time: "전체", names: [], tags: [], planned: true }];
+        return (
+          <div key={d.id} className="gday">
+            <div className="row" style={{ gap: "6px 14px", width: "100%" }}>
+              <strong style={{ width: 110 }}>{fmtDate(d.date)}</strong>
+              <span style={{ flex: "1 1 220px", fontSize: 14 }}>{d.equipment ?? ""}{d.purpose ? ` · ${d.purpose}` : ""}</span>
+              <span className="muted">동작 {d.moves} · 출석 {d.people}</span>
+              {d.review && <span className="chip warn">{d.review}</span>}
+            </div>
+            <div className="gslots">
+              {slots.map((t) => {
+                const key = `${d.id}|${t.time}`;
+                const isOpen = open === key;
+                return (
+                  <Fragment key={key}>
+                    <button type="button" className={isOpen ? "gslot open" : "gslot"} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : key)}>
+                      <span className="gtime">
+                        <svg className="acc-caret" viewBox="0 0 24 24" width="12" height="12" aria-hidden><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                        {t.time}
+                      </span>
+                      <span className="gcount">{t.planned ? "–" : `${t.names.length}명`}</span>
+                      <span className="gnames">
+                        {t.planned
+                          ? <span className="muted" style={{ fontSize: 13 }}>{d.slots.length ? "출석 미기록 (시간표 기준)" : "시퀀스 보기"}</span>
+                          : t.names.join(", ")}
+                        {t.tags.map((tag) => <span key={tag} className="chip warn" style={{ marginLeft: 6 }}>{tag}</span>)}
+                      </span>
+                    </button>
+                    {isOpen && <SlotPanel day={d} slot={t} />}
+                  </Fragment>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
+  const [lines, setLines] = useState<Line[] | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let alive = true;
+    loadLines(day.id).then((l) => { if (alive) setLines(l); }).catch((e) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
+    return () => { alive = false; };
+  }, [day.id]);
+  const copy = copyGroupSession.bind(null, day.id);
+
+  // group consecutive lines by their block order
+  const groups: { order: string; part: string; items: Line[] }[] = [];
+  for (const l of lines ?? []) {
+    const order = l.block_order ?? "";
+    const last = groups[groups.length - 1];
+    if (last && last.order === order) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; }
+    else groups.push({ order, part: l.body_part ?? "", items: [l] });
+  }
+
+  return (
+    <div className="gpanel">
+      <div className="row" style={{ gap: 8 }}>
+        <form action={copy}><SubmitButton className="btn primary small" pendingText="새 수업 만드는 중…">복사하여 새 수업 생성</SubmitButton></form>
+        <Link className="btn small" href={`/sessions/${day.id}`}>이 수업 열기·수정</Link>
+        <span className="muted" style={{ fontSize: 13 }}>복사하면 오늘 날짜의 새 그룹수업이 만들어지고 편집 화면으로 이동합니다.</span>
+      </div>
+
+      {slot.time !== "전체" && (
+        <div style={{ fontSize: 14 }}>
+          <strong>{slot.time} 출석</strong>{" "}
+          {slot.planned ? <span className="muted">기록 없음</span> : <span>{slot.names.join(", ") || "없음"}</span>}
+        </div>
+      )}
+
+      <div>
+        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>시퀀스 {day.equipment ? <span className="muted" style={{ fontWeight: 400 }}>· {day.equipment}</span> : null}</div>
+        {err && <div className="warn">불러오지 못했습니다: {err}</div>}
+        {!lines && !err && <div className="row muted" style={{ gap: 8 }}><span className="spinner small" aria-hidden />불러오는 중…</div>}
+        {lines && lines.length === 0 && <div className="muted" style={{ fontSize: 13 }}>이 날은 동작 기록이 없습니다.</div>}
+        {groups.map((g, i) => (
+          <div key={i} className="gseq">
+            <div className="gseq-head">{g.order === "*" ? "스트레칭" : g.order ? `${g.order}.` : ""} {g.part}</div>
+            {g.items.map((l, j) => (
+              <div key={j} className={l.line_type === "동작" ? "gseq-line" : "gseq-line muted"}>
+                {l.line_type === "동작" && l.step_no != null ? `${l.step_no}) ` : ""}{l.content || l.setup}{l.note ? <span className="muted"> · {l.note}</span> : null}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

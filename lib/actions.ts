@@ -90,3 +90,21 @@ export async function deleteSession(form: FormData) {
   revalidatePath(back);
   redirect(back);
 }
+
+/** New group class (today's date, planned) copied from a chosen past group class; opens it for editing. */
+export async function copyGroupSession(fromId: number) {
+  const supabase = await createClient();
+  const { data: src, error: e1 } = await supabase.from("sessions").select("id, kind, equipment, purpose").eq("id", fromId).single();
+  if (e1 || !src) throw e1 ?? new Error("복사할 수업을 찾지 못했습니다.");
+  const today = todayKST();
+  const [, m, d] = today.split("-").map(Number);
+  const { data: created, error } = await supabase
+    .from("sessions")
+    .insert({ kind: "group", session_date: today, date_raw: `${m}/${d}`, status: "planned", equipment: src.equipment, purpose: src.purpose })
+    .select("id").single();
+  if (error) throw error;
+  await copyLines(supabase, src.id, created.id);
+  revalidatePath("/group");
+  revalidatePath("/");
+  redirect(`/sessions/${created.id}?from=${src.id}`);
+}

@@ -1,5 +1,6 @@
 import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
+import GroupDays, { type GroupDay } from "@/components/GroupDays";
 import { createClient } from "@/lib/supabase/server";
 import { startGroupSession } from "@/lib/actions";
 import { fmtDate, todayKST, weekdayOf } from "@/lib/util";
@@ -62,43 +63,17 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
       </header>
       {review && <div className="warn">가져오기 때 확인이 필요하다고 표시된 수업입니다 (적힌 요일과 실제 요일이 다름 등). <Link href="/group">월별 보기로</Link></div>}
       <section className="card">
-        <div className="list">
-          {(days ?? []).length === 0 && <div className="li muted">이 달의 그룹수업 기록이 없습니다.</div>}
-          {(days ?? []).map((d) => {
-            const recorded = slotList(d.id);
-            const planned = recorded.length === 0 && d.session_date ? groupTimes.get(weekdayOf(d.session_date)) ?? [] : [];
-            return (
-              <Link key={d.id} href={`/sessions/${d.id}`} className="gday">
-                <div className="row" style={{ gap: "6px 14px", width: "100%" }}>
-                  <strong style={{ width: 110 }}>{fmtDate(d.session_date)}</strong>
-                  <span style={{ flex: "1 1 220px", fontSize: 14 }}>{d.equipment ?? ""}{d.purpose ? ` · ${d.purpose}` : ""}</span>
-                  <span className="muted">동작 {moves.get(d.id) ?? 0} · 출석 {people.get(d.id) ?? 0}</span>
-                  {d.needs_review && <span className="chip warn">{d.needs_review}</span>}
-                </div>
-                <div className="gslots">
-                  {recorded.length === 0 && planned.length === 0 && <div className="muted" style={{ fontSize: 13 }}>시간대 정보 없음</div>}
-                  {planned.map((t) => (
-                    <div key={t} className="gslot">
-                      <span className="gtime">{t}</span>
-                      <span className="gcount">–</span>
-                      <span className="gnames muted" style={{ fontSize: 13 }}>출석 미기록 (시간표 기준)</span>
-                    </div>
-                  ))}
-                  {recorded.map(([t, v]) => (
-                    <div key={t} className="gslot">
-                      <span className="gtime">{t}</span>
-                      <span className="gcount">{v.names.length}명</span>
-                      <span className="gnames">
-                        {v.names.join(", ")}
-                        {v.tags.map((tag) => <span key={tag} className="chip warn" style={{ marginLeft: 6 }}>{tag}</span>)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+        <GroupDays days={(days ?? []).map((d): GroupDay => {
+          const recorded = slotList(d.id);
+          const planned = recorded.length === 0 && d.session_date ? groupTimes.get(weekdayOf(d.session_date)) ?? [] : [];
+          return {
+            id: d.id, date: d.session_date, equipment: d.equipment, purpose: d.purpose, review: d.needs_review,
+            moves: moves.get(d.id) ?? 0, people: people.get(d.id) ?? 0,
+            slots: recorded.length
+              ? recorded.map(([time, v]) => ({ time, names: v.names, tags: v.tags, planned: false }))
+              : planned.map((time) => ({ time, names: [], tags: [], planned: true })),
+          };
+        })} />
       </section>
     </>
   );
