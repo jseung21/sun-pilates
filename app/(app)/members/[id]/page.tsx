@@ -61,7 +61,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
           <h1>{m.name}</h1>
           <div className="muted">{m.kind} · {(m.schedule ?? "스케줄 미등록").replace(/\n/g, " / ")} · {numbered.length}회 기록{first ? ` · ${first} 시작` : ""}</div>
         </div>
-        <form action={start}><SubmitButton className="btn primary">{(numbered[0]?.session_no ?? 0) + 1}회차 기록 시작</SubmitButton></form>
+        <form action={start}><SubmitButton className="btn primary">수업 생성</SubmitButton></form>
         <Link className="btn" href={`/members/${m.id}?edit=1`}>회원 정보 수정</Link>
       </header>
 

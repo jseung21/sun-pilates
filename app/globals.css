@@ -229,3 +229,21 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .sg-legend { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
 .sg-legend.personal { background: #00897b; }
 .sg-legend.group { background: #e07a2e; }
+
+/* 지난 수업 drawer */
+.past-fab { position: fixed; right: 20px; bottom: 142px; z-index: 40; display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--accent); background: #fff; color: var(--accent-ink); font-weight: 700; box-shadow: 0 6px 18px rgba(23, 69, 65, .16); cursor: pointer; }
+.past-fab:hover { background: var(--accent-soft); }
+@media (max-width: 760px) { .past-fab { bottom: 132px; right: 14px; } }
+.pl-item { border-bottom: 1px solid var(--line-soft); }
+.pl-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 6px; border: 0; background: transparent; text-align: left; cursor: pointer; color: var(--ink); }
+.pl-head:hover { background: #faf9f6; }
+.pl-item.open > .pl-head { background: var(--accent-soft); border-radius: 8px 8px 0 0; }
+.pl-item.open .acc-caret { transform: rotate(90deg); color: var(--accent); }
+.pl-when { display: flex; flex-direction: column; min-width: 84px; font-size: 14px; }
+.pl-when .muted { font-size: 12px; }
+.pl-eq { flex: 1; font-size: 13px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-body { padding: 10px 10px 14px 30px; background: #faf9f6; border-radius: 0 0 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.pl-block { margin-bottom: 4px; }
+.pl-block-head { font-weight: 700; font-size: 13px; color: var(--accent-ink); margin-bottom: 2px; }
+.pl-line { font-size: 13px; line-height: 1.5; padding-left: 6px; }
+.pl-line.setup { color: var(--muted); font-size: 12px; }

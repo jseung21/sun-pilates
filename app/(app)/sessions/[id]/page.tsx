@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import SessionEditor from "@/components/SessionEditor";
 import SessionView from "@/components/SessionView";
+import PastLessonsDrawer from "@/components/PastLessonsDrawer";
 import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
@@ -133,6 +134,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </aside>
         )}
       </div>
+      <PastLessonsDrawer kind={s.kind} memberId={s.member_id} currentId={s.id} title={member ? `${member.name} 회원` : "그룹수업"} />
     </>
   );
 }
