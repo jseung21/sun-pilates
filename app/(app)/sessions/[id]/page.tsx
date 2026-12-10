@@ -35,7 +35,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
   }
   const { data: copiedFrom } = from ? await supabase.from("sessions").select("id, session_date").eq("id", Number(from)).maybeSingle() : { data: null };
   const back = member ? `/members/${member.id}` : s.kind === "group" ? "/group" : "/library";
-  const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}` : s.title ?? "템플릿";
+  const title = member ? `${member.name} · ${s.session_no ?? "-"}회차` : s.kind === "group" ? `그룹수업 · ${fmtDate(s.session_date)}${s.class_time ? ` ${s.class_time}` : ""}` : s.title ?? "템플릿";
 
   return (
     <>
@@ -50,14 +50,14 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
       </header>
       {copiedFrom && (
         <div className="warn" style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}>
-          <strong>새 그룹수업</strong> — <Link href={`/sessions/${copiedFrom.id}`}>{fmtDate(copiedFrom.session_date)} 수업</Link>의 시퀀스를 복사해 오늘 날짜로 만들었습니다. 날짜·기구·목적과 동작을 확인하고 저장하세요.
+          <strong>새 그룹수업</strong> — <Link href={`/sessions/${copiedFrom.id}`}>{fmtDate(copiedFrom.session_date)} 수업</Link>의 시퀀스를 복사해 오늘 날짜{s.class_time ? ` ${s.class_time} 시간대` : ""} 수업으로 만들었습니다. 날짜·시간·기구·목적과 동작을 확인하고 저장하세요.
         </div>
       )}
       {s.needs_review && <div className="warn">가져오기 확인 필요: {s.needs_review} (원본 표기 {s.date_raw})</div>}
       <div className="cols">
         <div className="col-2" style={{ flex: "3 1 560px" }}>
           <SessionEditor
-            session={{ id: s.id, kind: s.kind, session_no: s.session_no, session_date: s.session_date, equipment: s.equipment, purpose: s.purpose, memo: s.memo, status: s.status }}
+            session={{ id: s.id, kind: s.kind, session_no: s.session_no, session_date: s.session_date, class_time: s.class_time, equipment: s.equipment, purpose: s.purpose, memo: s.memo, status: s.status }}
             initialLines={lines ?? []}
             forbidden={forbiddenWords(member?.cautions)}
             names={(names ?? []).map((n) => n.exercise)}
@@ -74,7 +74,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
               <section className="card"><h2>운동 방향</h2><div style={{ whiteSpace: "pre-line", fontSize: 13, color: "var(--ink-2)" }}>{member.direction || "—"}</div></section>
             </>
           )}
-          {s.kind === "group" && <Attendance sessionId={s.id} initial={att ?? []} />}
+          {s.kind === "group" && <Attendance sessionId={s.id} initial={att ?? []} fixedTime={s.class_time} />}
         </aside>
       </div>
     </>

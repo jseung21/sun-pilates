@@ -54,7 +54,7 @@ export default function Exporter() {
       step("회원·수업 읽는 중…");
       const [members, sessions] = await Promise.all([
         all("members", "id, name, kind, is_active, schedule, cautions, traits, direction, notes, memo, updated_at"),
-        all("sessions", "id, kind, member_id, title, cycle_no, session_no, session_date, date_raw, equipment, purpose, memo, status, needs_review"),
+        all("sessions", "id, kind, member_id, title, cycle_no, session_no, session_date, class_time, date_raw, equipment, purpose, memo, status, needs_review"),
       ]);
       step("수업 동작 읽는 중… (수만 줄이라 잠시 걸립니다)");
       const lines = await all("session_lines", "id, session_id, line_no, block_order, body_part, setup, line_type, step_no, content, note, source_block_id");
@@ -88,7 +88,7 @@ export default function Exporter() {
           확인필요: s.needs_review, 원본표기: s.date_raw,
         })),
         그룹수업: sessions.filter((s) => s.kind !== "personal").sort((a, b) => a.kind.localeCompare(b.kind) || byDate(a, b)).map((s) => ({
-          수업ID: s.id, 구분: kindKo(s.kind), 제목: s.title, 날짜: day(s.session_date), 요일: s.session_date ? weekdayOf(s.session_date) : "",
+          수업ID: s.id, 구분: kindKo(s.kind), 제목: s.title, 날짜: day(s.session_date), 요일: s.session_date ? weekdayOf(s.session_date) : "", 시간: s.class_time ?? "전체",
           상태: STATUS[s.status] ?? s.status, 기구: s.equipment, 목적: s.purpose, 메모: s.memo, 출석인원: attendCount.get(s.id) ?? 0,
           확인필요: s.needs_review, 원본표기: s.date_raw,
         })),

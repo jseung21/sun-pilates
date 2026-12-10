@@ -6,8 +6,8 @@ import { copyGroupSession } from "@/lib/actions";
 import SubmitButton from "@/components/SubmitButton";
 import { fmtDate } from "@/lib/util";
 
-export type Slot = { time: string; names: string[]; tags: string[]; planned: boolean };
-export type GroupDay = { id: number; date: string | null; equipment: string | null; purpose: string | null; review: string | null; moves: number; people: number; slots: Slot[] };
+export type Slot = { time: string; names: string[]; tags: string[]; planned: boolean; sessionId: number; own: boolean };
+export type GroupDay = { key: string; id: number; date: string | null; equipment: string | null; purpose: string | null; review: string | null; moves: number; people: number; slots: Slot[] };
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null };
 
 const cache = new Map<number, Promise<Line[]>>();
@@ -29,9 +29,9 @@ export default function GroupDays({ days }: { days: GroupDay[] }) {
   return (
     <div className="list">
       {days.map((d) => {
-        const slots = d.slots.length ? d.slots : [{ time: "전체", names: [], tags: [], planned: true }];
+        const slots: Slot[] = d.slots.length ? d.slots : [{ time: "전체", names: [], tags: [], planned: true, sessionId: d.id, own: false }];
         return (
-          <div key={d.id} className="gday">
+          <div key={d.key} className="gday">
             <div className="row" style={{ gap: "6px 14px", width: "100%" }}>
               <strong style={{ width: 110 }}>{fmtDate(d.date)}</strong>
               <span style={{ flex: "1 1 220px", fontSize: 14 }}>{d.equipment ?? ""}{d.purpose ? ` · ${d.purpose}` : ""}</span>
@@ -40,7 +40,7 @@ export default function GroupDays({ days }: { days: GroupDay[] }) {
             </div>
             <div className="gslots">
               {slots.map((t) => {
-                const key = `${d.id}|${t.time}`;
+                const key = `${d.key}|${t.time}`;
                 const isOpen = open === key;
                 return (
                   <Fragment key={key}>
@@ -51,8 +51,9 @@ export default function GroupDays({ days }: { days: GroupDay[] }) {
                       </span>
                       <span className="gcount">{t.planned ? "–" : `${t.names.length}명`}</span>
                       <span className="gnames">
+                        {t.own && <span className="chip accent" style={{ marginRight: 6 }}>이 시간 전용 수업</span>}
                         {t.planned
-                          ? <span className="muted" style={{ fontSize: 13 }}>{d.slots.length ? "출석 미기록 (시간표 기준)" : "시퀀스 보기"}</span>
+                          ? <span className="muted" style={{ fontSize: 13 }}>{t.own ? "출석 미기록" : d.slots.length ? "출석 미기록 (시간표 기준)" : "시퀀스 보기"}</span>
                           : t.names.join(", ")}
                         {t.tags.map((tag) => <span key={tag} className="chip warn" style={{ marginLeft: 6 }}>{tag}</span>)}
                       </span>
@@ -74,10 +75,11 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
   const [err, setErr] = useState("");
   useEffect(() => {
     let alive = true;
-    loadLines(day.id).then((l) => { if (alive) setLines(l); }).catch((e) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
+    loadLines(slot.sessionId).then((l) => { if (alive) setLines(l); }).catch((e) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
-  }, [day.id]);
-  const copy = copyGroupSession.bind(null, day.id);
+  }, [slot.sessionId]);
+  const time = slot.time === "전체" ? null : slot.time;
+  const copy = copyGroupSession.bind(null, slot.sessionId, time);
 
   // group consecutive lines by their block order
   const groups: { order: string; part: string; items: Line[] }[] = [];
@@ -91,9 +93,9 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
   return (
     <div className="gpanel">
       <div className="row" style={{ gap: 8 }}>
-        <form action={copy}><SubmitButton className="btn primary small" pendingText="새 수업 만드는 중…">복사하여 새 수업 생성</SubmitButton></form>
-        <Link className="btn small" href={`/sessions/${day.id}`}>이 수업 열기·수정</Link>
-        <span className="muted" style={{ fontSize: 13 }}>복사하면 오늘 날짜의 새 그룹수업이 만들어지고 편집 화면으로 이동합니다.</span>
+        <form action={copy}><SubmitButton className="btn primary small" pendingText="새 수업 만드는 중…">{time ? `${time} 시간대로 복사하여 새 수업 생성` : "복사하여 새 수업 생성"}</SubmitButton></form>
+        <Link className="btn small" href={`/sessions/${slot.sessionId}`}>이 수업 열기·수정</Link>
+        <span className="muted" style={{ fontSize: 13 }}>{time ? `오늘 날짜의 ${time} 수업 하나만 새로 만들고 편집 화면으로 이동합니다. 다른 시간대는 그대로입니다.` : "오늘 날짜의 새 그룹수업을 만들고 편집 화면으로 이동합니다."}</span>
       </div>
 
       {slot.time !== "전체" && (
@@ -104,7 +106,7 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
       )}
 
       <div>
-        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>시퀀스 {day.equipment ? <span className="muted" style={{ fontWeight: 400 }}>· {day.equipment}</span> : null}</div>
+        <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>시퀀스 {slot.own ? <span className="muted" style={{ fontWeight: 400 }}>· 이 시간 전용</span> : day.equipment ? <span className="muted" style={{ fontWeight: 400 }}>· {day.equipment}</span> : null}</div>
         {err && <div className="warn">불러오지 못했습니다: {err}</div>}
         {!lines && !err && <div className="row muted" style={{ gap: 8 }}><span className="spinner small" aria-hidden />불러오는 중…</div>}
         {lines && lines.length === 0 && <div className="muted" style={{ fontSize: 13 }}>이 날은 동작 기록이 없습니다.</div>}

@@ -6,7 +6,7 @@ import { blockSignature, hitForbidden } from "@/lib/util";
 import { createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
 
 type Line = { key: number; block_order: string; body_part: string; setup: string; line_type: string; step_no: number | null; content: string; note: string; src: number | null };
-type Session = { id: number; kind: string; session_no: number | null; session_date: string | null; equipment: string | null; purpose: string | null; memo: string | null; status: string };
+type Session = { id: number; kind: string; session_no: number | null; session_date: string | null; class_time?: string | null; equipment: string | null; purpose: string | null; memo: string | null; status: string };
 type Raw = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id?: number | null };
 export type SourceInfo = Record<number, { name: string; sig: string }>;
 
@@ -21,7 +21,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 }) {
   const router = useRouter();
   const [head, setHead] = useState({
-    session_no: session.session_no?.toString() ?? "", session_date: session.session_date ?? "",
+    session_no: session.session_no?.toString() ?? "", session_date: session.session_date ?? "", class_time: session.class_time ?? "",
     equipment: session.equipment ?? "", purpose: session.purpose ?? "", memo: session.memo ?? "",
   });
   const [lines, setLines] = useState<Line[]>(() => initialLines.map(toLine));
@@ -111,6 +111,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       session_no: head.session_no ? Number(head.session_no) : null,
       session_date: head.session_date || null,
       equipment: head.equipment || null, purpose: head.purpose || null, memo: head.memo || null,
+      ...(session.kind === "group" ? { class_time: head.class_time || null } : {}),
       ...(done ? { status: "done" } : {}),
     }).eq("id", session.id);
     if (upd.error) { setStatus("error"); setErr(upd.error.message); return; }
@@ -169,6 +170,11 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             <label className="field" style={{ width: 90 }}>회차<input className="input" inputMode="numeric" value={head.session_no} onChange={(e) => { setHead({ ...head, session_no: e.target.value }); dirty(); }} /></label>
           )}
           <label className="field" style={{ width: 170 }}>날짜<input className="input" type="date" value={head.session_date} onChange={(e) => { setHead({ ...head, session_date: e.target.value }); dirty(); }} /></label>
+          {session.kind === "group" && (
+            <label className="field" style={{ width: 130 }} title="비우면 그날 모든 시간대에 쓰는 수업">시간
+              <input className="input" type="time" value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }} />
+            </label>
+          )}
           <label className="field" style={{ flex: "1 1 220px" }}>기구<input className="input" value={head.equipment} onChange={(e) => { setHead({ ...head, equipment: e.target.value }); dirty(); }} placeholder="예: 캐딜락 / 리포머" /></label>
         </div>
         <div className="row">

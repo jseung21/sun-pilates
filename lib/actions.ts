@@ -91,8 +91,9 @@ export async function deleteSession(form: FormData) {
   redirect(back);
 }
 
-/** New group class (today's date, planned) copied from a chosen past group class; opens it for editing. */
-export async function copyGroupSession(fromId: number) {
+/** New group class for one time slot (today's date, planned), copied from a chosen past class; opens it for editing.
+ *  time = null makes a whole-day class (all time slots share it). */
+export async function copyGroupSession(fromId: number, time: string | null) {
   const supabase = await createClient();
   const { data: src, error: e1 } = await supabase.from("sessions").select("id, kind, equipment, purpose").eq("id", fromId).single();
   if (e1 || !src) throw e1 ?? new Error("복사할 수업을 찾지 못했습니다.");
@@ -100,7 +101,7 @@ export async function copyGroupSession(fromId: number) {
   const [, m, d] = today.split("-").map(Number);
   const { data: created, error } = await supabase
     .from("sessions")
-    .insert({ kind: "group", session_date: today, date_raw: `${m}/${d}`, status: "planned", equipment: src.equipment, purpose: src.purpose })
+    .insert({ kind: "group", session_date: today, date_raw: `${m}/${d}`, class_time: time, status: "planned", equipment: src.equipment, purpose: src.purpose })
     .select("id").single();
   if (error) throw error;
   await copyLines(supabase, src.id, created.id);

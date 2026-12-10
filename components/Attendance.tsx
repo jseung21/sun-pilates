@@ -4,9 +4,9 @@ import { createClient } from "@/lib/supabase/client";
 
 type A = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
 
-export default function Attendance({ sessionId, initial }: { sessionId: number; initial: A[] }) {
+export default function Attendance({ sessionId, initial, fixedTime }: { sessionId: number; initial: A[]; fixedTime?: string | null }) {
   const [rows, setRows] = useState<A[]>(initial);
-  const times = [...new Set([...rows.map((r) => r.class_time ?? ""), "09:10", "10:10", "11:10"])].filter(Boolean).sort();
+  const times = [...new Set([...rows.map((r) => r.class_time ?? ""), ...(fixedTime ? [fixedTime] : ["09:10", "10:10", "11:10"])])].filter(Boolean).sort();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [err, setErr] = useState("");
 

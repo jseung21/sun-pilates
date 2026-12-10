@@ -141,10 +141,12 @@ export async function buildContext(path: string): Promise<{ label: string; text:
     const name = new Map((ms ?? []).map((x) => [x.id, x.name]));
     const byMonth = new Map<string, { p: number; g: number }>();
     const byMember = new Map<string, Map<string, number>>();
+    const groupDays = new Set<string>();
     for (const s of data ?? []) {
       const mon = (s.session_date ?? "").slice(0, 7);
       const cur = byMonth.get(mon) ?? { p: 0, g: 0 };
-      if (s.kind === "personal") cur.p += 1; else cur.g += 1;
+      if (s.kind === "personal") cur.p += 1;
+      else if (!groupDays.has(s.session_date ?? "")) { groupDays.add(s.session_date ?? ""); cur.g += 1; }
       byMonth.set(mon, cur);
       if (s.kind === "personal" && s.member_id) {
         const n = name.get(s.member_id) ?? "?";

@@ -50,7 +50,10 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
   // KPIs
   const thisMonth = today.slice(0, 7);
   const lastMonth = months12[10];
-  const count = (kind: string, month: string) => sessions.filter((s) => s.kind === kind && s.session_date?.startsWith(month)).length;
+  const count = (kind: string, month: string) => {
+    const rows = sessions.filter((s) => s.kind === kind && s.session_date?.startsWith(month));
+    return kind === "group" ? new Set(rows.map((s) => s.session_date)).size : rows.length; // group: days with class
+  };
   const pThis = count("personal", thisMonth), pLast = count("personal", lastMonth);
   const gThis = count("group", thisMonth), gLast = count("group", lastMonth);
   const activeMembers = new Set(inPeriod.filter((s) => s.kind === "personal" && s.member_id).map((s) => s.member_id));

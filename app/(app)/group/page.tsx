@@ -1,6 +1,6 @@
 import SubmitButton from "@/components/SubmitButton";
 import Link from "next/link";
-import GroupDays, { type GroupDay } from "@/components/GroupDays";
+import GroupDays, { type GroupDay, type Slot } from "@/components/GroupDays";
 import { createClient } from "@/lib/supabase/server";
 import { startGroupSession } from "@/lib/actions";
 import { fmtDate, todayKST, weekdayOf } from "@/lib/util";
@@ -17,7 +17,7 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
   const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
 
-  let q = supabase.from("sessions").select("id, session_date, date_raw, equipment, purpose, needs_review, status").eq("kind", "group");
+  let q = supabase.from("sessions").select("id, session_date, date_raw, class_time, equipment, purpose, needs_review, status").eq("kind", "group");
   q = review ? q.like("needs_review", "요일 불일치%").order("session_date") : q.gte("session_date", start).lt("session_date", end).order("session_date");
   const { data: days } = await q;
   const ids = (days ?? []).map((d) => d.id);
@@ -48,6 +48,47 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
   const slotList = (id: number) => [...(slots.get(id) ?? new Map<string, { names: string[]; tags: string[] }>()).entries()].sort(([a], [b]) => (a === "시간 미정" ? 1 : b === "시간 미정" ? -1 : a.localeCompare(b)));
   for (const l of lines ?? []) moves.set(l.session_id, (moves.get(l.session_id) ?? 0) + 1);
 
+  // One block per whole-day class; classes made for a single time slot (class_time) slot into that date's block.
+  type Row = NonNullable<typeof days>[number];
+  const slotOf = (sessionId: number, time: string, own: boolean): Slot => {
+    const rec = slots.get(sessionId);
+    const forTime = rec?.get(time) ?? (own && rec ? [...rec.values()][0] : undefined);
+    return forTime
+      ? { time, names: forTime.names, tags: forTime.tags, planned: false, sessionId, own }
+      : { time, names: [], tags: [], planned: true, sessionId, own };
+  };
+  const wholeDay = (days ?? []).filter((d) => !d.class_time);
+  const perSlot = (days ?? []).filter((d) => d.class_time);
+  const blocks: { date: string | null; head: Row; members: Row[]; slots: Slot[] }[] = [];
+  for (const d of wholeDay) {
+    const recorded = slotList(d.id);
+    const planned = recorded.length === 0 && d.session_date ? groupTimes.get(weekdayOf(d.session_date)) ?? [] : [];
+    blocks.push({
+      date: d.session_date, head: d, members: [d],
+      slots: recorded.length
+        ? recorded.map(([time, v]) => ({ time, names: v.names, tags: v.tags, planned: false, sessionId: d.id, own: false }))
+        : planned.map((time) => ({ time, names: [], tags: [], planned: true, sessionId: d.id, own: false })),
+    });
+  }
+  for (const d of perSlot) {
+    let b = blocks.find((x) => x.date === d.session_date);
+    if (!b) { b = { date: d.session_date, head: d, members: [], slots: [] }; blocks.push(b); }
+    b.members.push(d);
+    const t = d.class_time as string;
+    const slot = slotOf(d.id, t, true);
+    const i = b.slots.findIndex((x) => x.time === t);
+    if (i >= 0) b.slots[i] = slot; else b.slots.push(slot);
+    b.slots.sort((a, c) => a.time.localeCompare(c.time));
+  }
+  blocks.sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")) || a.head.id - b.head.id);
+  const dayBlocks: GroupDay[] = blocks.map((b) => ({
+    key: `${b.date}-${b.head.id}`, id: b.head.id, date: b.date, equipment: b.head.equipment, purpose: b.head.purpose,
+    review: b.members.map((m) => m.needs_review).find(Boolean) ?? null,
+    moves: b.head.class_time ? moves.get(b.head.id) ?? 0 : moves.get(b.head.id) ?? 0,
+    people: b.members.reduce((n, m) => n + (people.get(m.id) ?? 0), 0),
+    slots: b.slots,
+  }));
+
   return (
     <>
       <header className="row">
@@ -63,17 +104,7 @@ export default async function Group({ searchParams }: { searchParams: Promise<{ 
       </header>
       {review && <div className="warn">가져오기 때 확인이 필요하다고 표시된 수업입니다 (적힌 요일과 실제 요일이 다름 등). <Link href="/group">월별 보기로</Link></div>}
       <section className="card">
-        <GroupDays days={(days ?? []).map((d): GroupDay => {
-          const recorded = slotList(d.id);
-          const planned = recorded.length === 0 && d.session_date ? groupTimes.get(weekdayOf(d.session_date)) ?? [] : [];
-          return {
-            id: d.id, date: d.session_date, equipment: d.equipment, purpose: d.purpose, review: d.needs_review,
-            moves: moves.get(d.id) ?? 0, people: people.get(d.id) ?? 0,
-            slots: recorded.length
-              ? recorded.map(([time, v]) => ({ time, names: v.names, tags: v.tags, planned: false }))
-              : planned.map((time) => ({ time, names: [], tags: [], planned: true })),
-          };
-        })} />
+        <GroupDays days={dayBlocks} />
       </section>
     </>
   );
