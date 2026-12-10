@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtDate } from "@/lib/util";
 
-type Move = { id: number; label: string; date: string; time: string; whole: boolean; keepShared: boolean };
+type Move = { id: number; label: string; date: string; time: string; whole: boolean; keepShared: boolean; movedFrom: string | null };
 
 /** Drag a lesson card onto another day/hour cell of the weekly grid to reschedule it (minutes are kept: 12:10 → 14:10). */
 export default function ScheduleDnD() {
@@ -14,7 +14,7 @@ export default function ScheduleDnD() {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    let drag: { id: number; time: string; whole: boolean; label: string; el: HTMLElement } | null = null;
+    let drag: { id: number; time: string; whole: boolean; label: string; moved: string; el: HTMLElement } | null = null;
     let over: HTMLElement | null = null;
     const cellOf = (t: EventTarget | null) => (t instanceof Element ? (t.closest("[data-date][data-hour]") as HTMLElement | null) : null);
     const clearOver = () => { over?.classList.remove("drop-over"); over = null; };
@@ -22,7 +22,7 @@ export default function ScheduleDnD() {
     const onStart = (e: DragEvent) => {
       const card = e.target instanceof Element ? (e.target.closest("[data-session]") as HTMLElement | null) : null;
       if (!card) return;
-      drag = { id: Number(card.dataset.session), time: card.dataset.time ?? "", whole: card.dataset.whole === "1", label: card.dataset.label ?? "", el: card };
+      drag = { id: Number(card.dataset.session), time: card.dataset.time ?? "", whole: card.dataset.whole === "1", label: card.dataset.label ?? "", moved: card.dataset.moved ?? "", el: card };
       card.classList.add("dragging");
       e.dataTransfer?.setData("text/plain", String(drag.id));
       if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
@@ -47,7 +47,12 @@ export default function ScheduleDnD() {
       const srcCell = cellOf(drag.el);
       if (srcCell && srcCell.dataset.date === date && sameHour) { clearOver(); return; }
       // a shared all-day group class dragged to another day at the same hour stays shared
-      setMove({ id: drag.id, label: drag.label, date, time, whole: drag.whole, keepShared: drag.whole && sameHour });
+      const keepShared = drag.whole && sameHour;
+      // remember the lesson's original planned slot (first move only) so the schedule stops showing it as an empty slot;
+      // moving it back there clears the mark
+      const origin = drag.moved || (srcCell ? `${srcCell.dataset.date} ${drag.time}` : "");
+      const dest = `${date} ${keepShared ? drag.time : time}`;
+      setMove({ id: drag.id, label: drag.label, date, time, whole: drag.whole, keepShared, movedFrom: origin && origin !== dest ? origin : null });
       setErr("");
       clearOver();
     };
@@ -69,7 +74,7 @@ export default function ScheduleDnD() {
     if (!move) return;
     setBusy(true);
     const [, m, d] = move.date.split("-").map(Number);
-    const patch: Record<string, unknown> = { session_date: move.date, date_raw: `${m}/${d}` };
+    const patch: Record<string, unknown> = { session_date: move.date, date_raw: `${m}/${d}`, moved_from: move.movedFrom };
     if (!move.keepShared) patch.class_time = move.time;
     const { error } = await createClient().from("sessions").update(patch).eq("id", move.id);
     setBusy(false);
@@ -86,6 +91,7 @@ export default function ScheduleDnD() {
         <h3 id="mv-title">일정을 옮길까요?</h3>
         <p>
           <strong>{move.label}</strong><br />→ <strong>{fmtDate(move.date)} {move.keepShared ? "(그날 모든 시간대)" : move.time}</strong>
+          <br /><span className="muted" style={{ fontSize: 13 }}>원래 자리의 일정은 스케줄에서 지워집니다.</span>
           {move.whole && !move.keepShared && <><br /><span className="muted" style={{ fontSize: 13 }}>그날 공통 그룹수업이었다면 이제 {move.time} 수업 하나로 바뀝니다.</span></>}
         </p>
         {err && <p className="err">옮기지 못했습니다: {err}</p>}

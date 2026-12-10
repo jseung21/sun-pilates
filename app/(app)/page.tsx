@@ -16,7 +16,7 @@ const mondayOf = (iso: string) => addDays(iso, -ORDER.indexOf(weekdayOf(iso)));
 const norm = (n: string) => n.replace(/\s+/g, "").replace(/님$/, "").replace(/[A-Za-z0-9]+$/, "");
 
 type Ext = { id: number; ext_id: string; lecture_date: string; start_time: string; end_time: string | null; kind: string; title: string | null; room: string | null; max_trainee: number | null; trainee_count: number | null; members: { name: string; status: string }[] };
-type Sess = { id: number; kind: string; member_id: number | null; session_no: number | null; session_date: string; class_time: string | null };
+type Sess = { id: number; kind: string; member_id: number | null; session_no: number | null; session_date: string; class_time: string | null; moved_from: string | null };
 type Member = { id: number; name: string; cautions: string | null };
 
 export default async function Schedule({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
@@ -29,15 +29,18 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const fri = addDays(start, 4);
   const HOURS = [9, 10, 11, 12, 13, 14, 15, 16];
 
-  const [{ data: ext }, { data: sess }, { data: sched }, { data: members }, { data: lastRows }, { data: settings }, { count: reviewCount }] = await Promise.all([
+  const [{ data: ext }, { data: sess }, { data: sched }, { data: members }, { data: lastRows }, { data: settings }, { count: reviewCount }, { data: movedRows }] = await Promise.all([
     supabase.from("external_lectures").select("id, ext_id, lecture_date, start_time, end_time, kind, title, room, max_trainee, trainee_count, members").gte("lecture_date", start).lte("lecture_date", end).order("start_time"),
-    supabase.from("sessions").select("id, kind, member_id, session_no, session_date, class_time").gte("session_date", start).lte("session_date", end).in("kind", ["personal", "group"]),
+    supabase.from("sessions").select("id, kind, member_id, session_no, session_date, class_time, moved_from").gte("session_date", start).lte("session_date", end).in("kind", ["personal", "group"]),
     supabase.from("weekly_schedule").select("weekday, start_time, label, kind, member_id").order("start_time"),
     supabase.from("members").select("id, name, cautions"),
     supabase.from("sessions").select("member_id, session_no").eq("kind", "personal").not("session_no", "is", null).order("session_no", { ascending: false }).limit(3000),
     supabase.from("app_settings").select("sm_last_sync_at").maybeSingle(),
     supabase.from("sessions").select("id", { count: "exact", head: true }).like("needs_review", "요일 불일치%"),
+    // lessons dragged away from a planned slot of this week (they may now sit in another week)
+    supabase.from("sessions").select("kind, member_id, moved_from").gte("moved_from", start).lte("moved_from", `${end} 99`),
   ]);
+  const movedAway = new Set((movedRows ?? []).map((x) => `${x.kind === "group" ? "g" : `p${x.member_id}`}|${x.moved_from}`));
 
   const byNorm = new Map<string, Member>();
   for (const m of (members ?? []) as Member[]) if (!byNorm.has(norm(m.name))) byNorm.set(norm(m.name), m);
@@ -89,7 +92,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
       if (!hit) return r;
       used.add(hit.id);
       return { ...r, session: hit, time: hit.class_time ?? r.time };
-    });
+    }).filter((r) => r.session || !movedAway.has(`${r.kind === "group" ? "g" : `p${r.member?.id}`}|${date} ${r.time}`)); // planned slot whose lesson was moved elsewhere
     for (const x of pool) {
       if (used.has(x.id)) continue;
       const m = x.member_id ? mById.get(x.member_id) ?? null : null;
@@ -149,7 +152,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                         const create = createGroupSessionAt.bind(null, r.date, fromStudio ? r.time : null);
                         return (
                           <div key={i} className={g ? "sg-card group clickable" : "sg-card group"} title={r.names.join(", ") || undefined}
-                            {...(g ? { draggable: true, "data-session": g.id, "data-time": r.time, "data-whole": g.class_time ? "0" : "1", "data-label": `${fmtDate(r.date)} ${r.time} 그룹수업` } : {})}>
+                            {...(g ? { draggable: true, "data-session": g.id, "data-time": r.time, "data-whole": g.class_time ? "0" : "1", "data-moved": g.moved_from ?? "", "data-label": `${fmtDate(r.date)} ${r.time} 그룹수업` } : {})}>
                             {g && <Link className="sg-cover" href={`/sessions/${g.id}${!g.class_time && fromStudio ? `?t=${r.time}` : ""}`} aria-label={`${r.time} 그룹수업 보기`} />}
                             <div className="sg-top"><span className="sg-time">{r.time}</span><span className="sg-kind">그룹</span>{r.count && <span className="sg-sub">{r.count}</span>}</div>
                             <div className="sg-name">{fromStudio ? r.title : "그룹수업"}</div>
@@ -163,7 +166,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
                       const startLesson = m ? startPersonalSession.bind(null, m.id, r.date, r.time) : null;
                       return (
                         <div key={i} className={done ? "sg-card personal clickable" : "sg-card personal"}
-                          {...(done ? { draggable: true, "data-session": done.id, "data-time": r.time, "data-whole": "0", "data-label": `${fmtDate(r.date)} ${r.time} ${r.title}` } : {})}>
+                          {...(done ? { draggable: true, "data-session": done.id, "data-time": r.time, "data-whole": "0", "data-moved": done.moved_from ?? "", "data-label": `${fmtDate(r.date)} ${r.time} ${r.title}` } : {})}>
                           {done && <Link className="sg-cover" href={`/sessions/${done.id}`} aria-label={`${r.time} ${r.title} 수업 보기`} />}
                           <div className="sg-top">
                             <span className="sg-time">{r.time}</span><span className="sg-kind">개인</span>
