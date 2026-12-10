@@ -1,4 +1,5 @@
 import Nav from "@/components/Nav";
+import ChatDrawer from "@/components/ChatDrawer";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 
@@ -10,6 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="shell">
       <Nav />
       <main className="main">{children}</main>
+      <ChatDrawer />
     </div>
   );
 }
