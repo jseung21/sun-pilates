@@ -75,7 +75,7 @@ export async function buildContext(path: string): Promise<{ label: string; text:
     if (!s) return { label: "수업 기록", text: "" };
     const { data: lines } = await sb.from("session_lines").select("block_order, body_part, line_type, step_no, content, note").eq("session_id", s.id).order("line_no");
     let text = `화면: 수업 기록 편집 (${s.kind === "group" ? "그룹수업" : s.kind === "template" ? `템플릿 ${s.title ?? ""}` : "개인수업"})\n` +
-      `날짜: ${fmtDate(s.session_date)} · 회차: ${s.session_no ?? "-"} · 기구: ${s.equipment ?? "-"} · 목적: ${s.purpose ?? "-"} · 메모: ${s.memo ?? "-"}\n` +
+      `날짜: ${fmtDate(s.session_date)} · 회차: ${s.session_no ?? "-"}${s.session_no ? ` (다음 회차: ${s.session_no + 1}회차)` : ""} · 기구: ${s.equipment ?? "-"} · 목적: ${s.purpose ?? "-"} · 메모: ${s.memo ?? "-"}\n` +
       `저장된 시퀀스:\n${renderLines(lines ?? [])}\n`;
     let label = s.kind === "group" ? `그룹수업 ${fmtDate(s.session_date)}` : `${s.session_no ?? ""}회차`;
     let history = "";
@@ -90,7 +90,7 @@ export async function buildContext(path: string): Promise<{ label: string; text:
       text += `\n출석: ${(att ?? []).map((a) => `${a.class_time} ${a.attendee ?? ""}`).join(", ") || "기록 없음"}\n`;
     }
     const parts = [...new Set((lines ?? []).map((l) => (l.body_part ?? "").split("/")[0].trim()).filter(Boolean))];
-    text += `\n블록 라이브러리(일부): ${await blockNames(sb, parts, 1200)}\n`;
+    text += `\n블록 라이브러리(일부, " / "로 구분): ${await blockNames(sb, parts, 1200)}\n`;
     if (history) text += `\n--- ${history}`;
     return { label, text: clip(text) };
   }
