@@ -49,7 +49,7 @@ function friendlyError(status: number, body: string, m?: { provider: ModelOption
     : "요청이 너무 잦아 잠시 막혔습니다. 조금 뒤에 다시 물어봐 주세요.";
   if (status === 413 || /context|too large|maximum/i.test(body)) return "보낼 내용이 모델 한도보다 큽니다. '새 대화'를 누르고 다시 물어봐 주세요.";
   if (status === 401 || status === 403) return `AI API 키가 맞지 않습니다. Vercel 환경변수 ${env}를 확인해 주세요.`;
-  if (status === 404 || /model.*(not found|does not exist)|unknown model/i.test(body)) return `모델(${m?.label ?? ""})을 찾지 못했습니다. 모델 이름이 바뀌었을 수 있으니 알려 주세요.`;
+  if (status === 404 || /model.*(not found|does not exist)|unknown model/i.test(body)) return `모델(${m?.label ?? ""})을 쓸 수 없습니다. 다른 모델을 골라 주세요. (${status}: ${body.slice(0, 160)})`;
   return `AI 응답 오류 (${status}): ${body.slice(0, 200)}`;
 }
 
