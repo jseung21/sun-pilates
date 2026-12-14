@@ -1,4 +1,4 @@
-import { hitForbidden, sameSet, seqNumbers } from "@/lib/util";
+import { autoOrders, hitForbidden, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null; set_equipment?: string | null; set_note?: string | null };
@@ -18,18 +18,19 @@ export default function SessionView({ lines, setNames, forbidden, equipment }: {
     } else groups.push({ order, part: l.body_part ?? "", src: l.source_block_id, eq: l.set_equipment ?? "", memo: l.set_note ?? "", items: [l] });
   }
   const visible = groups.map((g) => ({ ...g, items: g.items.filter((l) => (l.content ?? "").trim() || (l.setup ?? "").trim() || (l.note ?? "").trim()) })).filter((g) => g.items.length);
+  const orders = autoOrders(visible.map((g) => ({ part: g.part, order: g.order })));
 
   if (!visible.length) return <section className="card muted">아직 적힌 동작이 없습니다. 오른쪽 위 "수정"을 눌러 시퀀스를 입력하세요.</section>;
 
   return (
     <div className="sv">
       {visible.map((g, i) => {
-        const stretch = g.order === "*";
+        const stretch = orders[i] === "*";
         const nums = seqNumbers(g.items);
         return (
           <section key={i} className={stretch ? "sv-block stretch" : "sv-block"}>
             <header className="sv-head">
-              <span className="sv-no" aria-hidden>{stretch ? "*" : g.order || "·"}</span>
+              <span className="sv-no" aria-hidden>{orders[i]}</span>
               <SetTitle as="h3" part={g.part} equipment={g.eq || equipment} memo={g.memo} stretch={stretch} />
             </header>
             <ol className="sv-lines">

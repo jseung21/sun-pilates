@@ -330,3 +330,4 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .pl-matches { display: flex; flex-wrap: wrap; gap: 6px; }
 .pl-match { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink); }
 .pl-match:hover { background: var(--accent-soft); border-color: var(--accent); }
+.set-order.auto { display: inline-flex; align-items: center; justify-content: center; height: 38px; font-size: 16px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 10px; align-self: flex-end; }

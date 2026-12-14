@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { hitForbidden, lessonSetName, sameSet, seqNumbers } from "@/lib/util";
+import { autoOrders, hitForbidden, lessonSetName, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
 
@@ -21,7 +21,7 @@ const toLine = (r: Partial<Raw>, bid: number): Line => ({
 const hasText = (l: Line) => !!(l.content.trim() || l.note.trim() || l.setup.trim());
 /** What gets compared to decide whether a 동작 세트 changed since it was last saved. */
 const sigOf = (ls: Line[]) => JSON.stringify(ls.filter((l) => hasText(l) || l.body_part.trim()).map((l) => [
-  l.block_order.trim(), l.body_part.trim(), l.set_equipment.trim(), l.set_note.trim(), l.line_type, l.setup.trim(), l.content.trim(), l.note.trim(),
+  l.body_part.trim(), l.set_equipment.trim(), l.set_note.trim(), l.line_type, l.setup.trim(), l.content.trim(), l.note.trim(),
 ]));
 
 type Att = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
@@ -157,7 +157,9 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   async function persist(current: Line[], savedMap: Record<number, Line[]>, target: number | null) {
     const order: number[] = [];
     for (const l of current) if (!order.includes(l.bid)) order.push(l.bid);
-    const rowsSrc = order.flatMap((bid) => (bid === target ? current.filter((l) => l.bid === bid) : savedMap[bid] ?? []));
+    const perSet = order.map((bid) => (bid === target ? current.filter((l) => l.bid === bid) : savedMap[bid] ?? [])).filter((ls) => ls.length);
+    const setOrder = autoOrders(perSet.map((ls) => ({ part: ls.find((l) => l.body_part.trim())?.body_part, order: ls[0].block_order })));
+    const rowsSrc = perSet.flatMap((ls, k) => ls.map((l) => ({ ...l, block_order: setOrder[k] })));
     const supabase = createClient();
     const del = await supabase.from("session_lines").delete().eq("session_id", session.id);
     if (del.error) throw new Error(del.error.message);
@@ -279,6 +281,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   }
 
   const flagged = lines.filter((l) => hitForbidden(l.content, forbidden)).length;
+  const orders = autoOrders(groups.map((g) => ({ part: g.part, order: g.order })));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -345,7 +348,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         return (
           <section key={g.bid} className={dirty ? "block dirty" : "block"}>
             <div className="set-head">
-              <input className="input set-order" aria-label="동작 세트 순서" value={g.order} onChange={(e) => setGroup(g.bid, { block_order: e.target.value })} />
+              <span className="set-order auto" aria-label={`동작 세트 순서 ${orders[gi]}`} title="자동: 스트레칭·쿨다운은 *, 나머지는 1, 2, 3…">{orders[gi]}</span>
               <div className="set-fields">
                 <label className="field">운동부위<input className="input" value={g.part} placeholder="예: 코어" onChange={(e) => setGroup(g.bid, { body_part: e.target.value })} /></label>
                 <label className="field">기구<input className="input" value={g.eq} placeholder="예: 리포머" onChange={(e) => setGroup(g.bid, { set_equipment: e.target.value })} /></label>

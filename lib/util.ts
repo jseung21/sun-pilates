@@ -97,3 +97,13 @@ export function seqNumbers<T extends { line_type: string }>(items: T[]): (number
   let n = 0;
   return items.map((l) => (l.line_type === "동작" ? ++n : null));
 }
+
+/** 동작 세트 순서: 스트레칭·쿨다운 세트는 "*", 나머지는 위에서부터 1, 2, 3… (운동부위가 비어 있으면 원래 "*"였는지로 판단). */
+export function autoOrders(sets: { part?: string | null; order?: string | null }[]): string[] {
+  let n = 0;
+  return sets.map((s) => {
+    const p = (s.part ?? "").trim();
+    const stretch = p ? /스트레칭|쿨다운/.test(p) : (s.order ?? "").trim() === "*";
+    return stretch ? "*" : String(++n);
+  });
+}

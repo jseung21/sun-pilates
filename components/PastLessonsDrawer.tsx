@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { fmtDate, sameSet, seqNumbers } from "@/lib/util";
+import { autoOrders, fmtDate, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 
 type Item = { id: number; session_no: number | null; session_date: string | null; class_time: string | null; equipment: string | null; purpose: string | null; memo: string | null };
@@ -208,6 +208,7 @@ function Detail({ id, memo, lines, equipment, onCopy }: { id: number; memo: stri
     if (last && sameSet({ block_order: last.order, body_part: last.part, set_equipment: last.eq, set_note: last.memo }, l)) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; if (!last.eq && l.set_equipment) last.eq = l.set_equipment; if (!last.memo && l.set_note) last.memo = l.set_note; }
     else groups.push({ order, part: l.body_part ?? "", eq: l.set_equipment ?? "", memo: l.set_note ?? "", items: [l] });
   }
+  const orders = autoOrders(groups.map((g) => ({ part: g.part, order: g.order })));
   return (
     <div className="pl-body">
       {onCopy && groups.length > 0 && (
@@ -217,7 +218,7 @@ function Detail({ id, memo, lines, equipment, onCopy }: { id: number; memo: stri
       {groups.length === 0 && <div className="muted" style={{ fontSize: 13 }}>적힌 동작이 없습니다.</div>}
       {groups.map((g, i) => (
         <div key={i} className="pl-block">
-          <div className="pl-block-head"><span className="set-no">{g.order || "·"}</span><SetTitle size="sm" part={g.part} equipment={g.eq || equipment} memo={g.memo} stretch={g.order === "*"} /></div>
+          <div className="pl-block-head"><span className="set-no">{orders[i]}</span><SetTitle size="sm" part={g.part} equipment={g.eq || equipment} memo={g.memo} stretch={orders[i] === "*"} /></div>
           {g.items.map((l, j, arr) => (
             <div key={j} className={l.line_type === "동작" ? "pl-line" : "pl-line setup"}>
               {l.line_type === "동작" ? `${seqNumbers(arr)[j]}) ` : "세팅 · "}

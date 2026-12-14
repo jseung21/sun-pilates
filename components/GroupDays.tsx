@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { copyGroupSession } from "@/lib/actions";
 import SubmitButton from "@/components/SubmitButton";
-import { fmtDate, sameSet, seqNumbers } from "@/lib/util";
+import { autoOrders, fmtDate, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 
 export type Slot = { time: string; names: string[]; tags: string[]; planned: boolean; sessionId: number; own: boolean };
@@ -93,6 +93,7 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
     else groups.push({ order, part: l.body_part ?? "", eq: l.set_equipment ?? "", memo: l.set_note ?? "", items: [l] });
   }
 
+  const orders = autoOrders(groups.map((g) => ({ part: g.part, order: g.order })));
   return (
     <div className="gpanel">
       <div className="row" style={{ gap: 8 }}>
@@ -115,7 +116,7 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
         {lines && lines.length === 0 && <div className="muted" style={{ fontSize: 13 }}>이 날은 동작 기록이 없습니다.</div>}
         {groups.map((g, i) => (
           <div key={i} className="gseq">
-            <div className="gseq-head"><span className="set-no">{g.order || "·"}</span><SetTitle size="sm" part={g.part} equipment={g.eq || day.equipment} memo={g.memo} stretch={g.order === "*"} /></div>
+            <div className="gseq-head"><span className="set-no">{orders[i]}</span><SetTitle size="sm" part={g.part} equipment={g.eq || day.equipment} memo={g.memo} stretch={orders[i] === "*"} /></div>
             {g.items.map((l, j, arr) => (
               <div key={j} className={l.line_type === "동작" ? "gseq-line" : "gseq-line muted"}>
                 {l.line_type === "동작" ? `${seqNumbers(arr)[j]}) ` : ""}{l.content || l.setup}{l.note ? <span className="muted"> · {l.note}</span> : null}
