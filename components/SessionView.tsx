@@ -1,4 +1,4 @@
-import { hitForbidden, lessonSetName } from "@/lib/util";
+import { hitForbidden, lessonSetName, sameSet } from "@/lib/util";
 
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null; set_equipment?: string | null; set_note?: string | null };
 
@@ -8,7 +8,7 @@ export default function SessionView({ lines, setNames, forbidden, equipment }: {
   for (const l of lines) {
     const order = l.block_order ?? "";
     const last = groups[groups.length - 1];
-    if (last && last.order === order) {
+    if (last && sameSet({ block_order: last.order, body_part: last.part, set_equipment: last.eq, set_note: last.memo, source_block_id: last.src }, l)) {
       last.items.push(l);
       if (!last.part && l.body_part) last.part = l.body_part;
       if (!last.eq && l.set_equipment) last.eq = l.set_equipment;

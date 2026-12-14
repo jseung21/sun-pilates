@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { fmtDate, lessonSetName } from "@/lib/util";
+import { fmtDate, lessonSetName, sameSet } from "@/lib/util";
 
 type Item = { id: number; session_no: number | null; session_date: string | null; class_time: string | null; equipment: string | null; purpose: string | null; memo: string | null };
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; set_equipment?: string | null; set_note?: string | null };
@@ -93,7 +93,7 @@ function Detail({ id, memo, lines, equipment }: { id: number; memo: string | nul
     if (!(l.content ?? "").trim() && !(l.setup ?? "").trim()) continue;
     const order = l.block_order ?? "";
     const last = groups[groups.length - 1];
-    if (last && last.order === order) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; if (!last.eq && l.set_equipment) last.eq = l.set_equipment; if (!last.memo && l.set_note) last.memo = l.set_note; }
+    if (last && sameSet({ block_order: last.order, body_part: last.part, set_equipment: last.eq, set_note: last.memo }, l)) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; if (!last.eq && l.set_equipment) last.eq = l.set_equipment; if (!last.memo && l.set_note) last.memo = l.set_note; }
     else groups.push({ order, part: l.body_part ?? "", eq: l.set_equipment ?? "", memo: l.set_note ?? "", items: [l] });
   }
   return (

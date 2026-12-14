@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { hitForbidden, lessonSetName } from "@/lib/util";
+import { hitForbidden, lessonSetName, sameSet } from "@/lib/util";
 import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
 
 /** One line of the lesson. bid = which 동작 세트 (block) it belongs to, stable while editing. */
@@ -62,10 +62,12 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   // the old lesson-wide 기구 is copied into each set that has none, so every set carries its own 기구
   const [lines, setLines] = useState<Line[]>(() => {
     const out: Line[] = [];
-    let bid = 0, prev: string | null = null;
+    let bid = 0;
+    let key: Raw | undefined;
     for (const r of initialLines) {
-      const order = r.block_order ?? "";
-      if (prev === null || order !== prev) { bid = bseq++; prev = order; }
+      const k: Raw | undefined = key;
+      if (!k || !sameSet(k, r)) { bid = bseq++; key = { ...r }; }
+      else key = { ...k, body_part: k.body_part || r.body_part, set_equipment: k.set_equipment || r.set_equipment, set_note: k.set_note || r.set_note, source_block_id: k.source_block_id ?? r.source_block_id };
       out.push(toLine({ ...r, set_equipment: r.set_equipment || session.equipment || "" }, bid));
     }
     return out;

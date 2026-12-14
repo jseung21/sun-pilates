@@ -80,3 +80,14 @@ export const blockKind = (part?: string | null) => (/스트레칭|쿨다운/.tes
 export function lessonSetName(part: string | null | undefined, order: string, equipment?: string | null, note?: string | null) {
   return blockName(cleanPart(part) || (order === "*" ? "스트레칭" : ""), equipment, note) || "동작 세트";
 }
+
+type SetKey = { block_order?: string | null; body_part?: string | null; set_equipment?: string | null; set_note?: string | null; source_block_id?: number | null };
+/** Does line b continue the 동작 세트 of line a? (same 순서, and no different 운동부위·기구·메모 or source set) — so two "*" sets in a row stay apart. */
+export function sameSet(a: SetKey, b: SetKey) {
+  const t = (s?: string | null) => (s ?? "").trim();
+  if (t(a.block_order) !== t(b.block_order)) return false;
+  const differ = (x?: string | null, y?: string | null) => !!t(x) && !!t(y) && t(x) !== t(y);
+  if (differ(a.body_part, b.body_part) || differ(a.set_equipment, b.set_equipment) || differ(a.set_note, b.set_note)) return false;
+  if (a.source_block_id != null && b.source_block_id != null && a.source_block_id !== b.source_block_id) return false;
+  return true;
+}
