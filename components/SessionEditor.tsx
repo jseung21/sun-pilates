@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { deleteSession } from "@/lib/actions";
 import { blockSignature, hitForbidden } from "@/lib/util";
-import { createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
+import { blockKind, blockName, createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
 
 type Line = { key: number; block_order: string; body_part: string; setup: string; line_type: string; step_no: number | null; content: string; note: string; src: number | null };
 type Session = { id: number; kind: string; session_no: number | null; session_date: string | null; class_time?: string | null; equipment: string | null; purpose: string | null; memo: string | null; status: string };
@@ -60,7 +60,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   const [err, setErr] = useState("");
   const [pick, setPick] = useState("");
   const [picking, setPicking] = useState(false);
-  const [saveAs, setSaveAs] = useState<{ order: string; first: number; name: string } | null>(null);
+  const [saveAs, setSaveAs] = useState<{ order: string; first: number; part: string; equipment: string; note: string } | null>(null);
   const [blockMsg, setBlockMsg] = useState("");
   const [changed, setChanged] = useState(false);
   const dirty = () => { setStatus("idle"); setChanged(true); };
@@ -226,22 +226,24 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 
   /** Save one block of this lesson to the library as a new block, then link the lesson's lines to it. */
   async function saveGroupAsBlock() {
-    if (!saveAs || !saveAs.name.trim()) return;
+    if (!saveAs) return;
+    const name = blockName(saveAs.part, saveAs.equipment, saveAs.note);
+    if (!saveAs.part.trim()) { setBlockMsg("운동부위를 입력하세요."); return; }
     const g = groups.find((x) => x.items[0]?.key === saveAs.first);
     if (!g) return;
     setBlockMsg("");
     try {
-      const kind = g.order === "*" ? "stretch" : "main";
+      const kind = blockKind(saveAs.part);
       const id = await createBlock(
-        { name: saveAs.name.trim(), body_part: g.part || null, kind, equipment: head.equipment || null, source: "수업에서 저장", origin: originLabel },
+        { name, body_part: saveAs.part.trim(), kind, equipment: saveAs.equipment.trim() || null, note: saveAs.note.trim() || null, source: "수업에서 저장", origin: originLabel },
         g.items,
       );
       const keys = new Set(g.items.map((l) => l.key));
       const next = lines.map((l) => (keys.has(l.key) ? { ...l, src: id } : l));
       setLines(next);
-      setSources((s) => ({ ...s, [id]: { name: saveAs.name.trim(), sig: blockSignature(g.items) } }));
-      setBlocks((b) => [...b, { id, name: saveAs.name.trim(), body_part: g.part || null, kind }]);
-      setBlockMsg(`"${saveAs.name.trim()}" 동작 세트를 라이브러리에 추가했습니다.`);
+      setSources((s) => ({ ...s, [id]: { name, sig: blockSignature(g.items) } }));
+      setBlocks((b) => [...b, { id, name, body_part: saveAs.part.trim(), kind }]);
+      setBlockMsg(`"${name}" 동작 세트를 라이브러리에 추가했습니다.`);
       setSaveAs(null);
       await save(false, next);
     } catch (e) {
@@ -313,7 +315,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         const modified = srcInfo ? blockSignature(g.items) !== srcInfo.sig : false;
         const hasContent = g.items.some((l) => l.content.trim());
         const first = g.items[0].key;
-        const firstMove = g.items.find((l) => l.line_type === "동작" && l.content.trim())?.content.trim() ?? "";
         return (
           <section key={first} className="block">
             <div className="row" style={{ gap: 8, padding: "2px 4px 8px" }}>
@@ -328,17 +329,22 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
                 <button type="button" className="btn small danger" title="이 동작 세트 통째로 삭제" onClick={() => setAskBlock(gi)}>세트 삭제</button>
               </span>
               {hasContent && (!srcInfo || modified) && (
-                <button type="button" className="btn small" onClick={() => setSaveAs({
+                <button type="button" className="btn small" onClick={() => { setBlockMsg(""); setSaveAs({
                   order: g.order, first,
-                  name: srcInfo ? `${srcInfo.name} (수정)` : `${g.part || (g.order === "*" ? "스트레칭" : "동작 세트")} · ${firstMove.slice(0, 30)}`,
-                })}>{modified ? "새 동작 세트로 저장" : "동작 세트로 저장"}</button>
+                  part: g.part || (g.order === "*" ? "스트레칭" : ""), equipment: head.equipment ?? "", note: modified ? "수정" : "",
+                }); }}>{modified ? "새 동작 세트로 저장" : "동작 세트로 저장"}</button>
               )}
             </div>
             {saveAs?.first === first && (
-              <form className="row" style={{ gap: 8, padding: "0 4px 10px", flexWrap: "nowrap" }} onSubmit={(e) => { e.preventDefault(); saveGroupAsBlock(); }}>
-                <input className="input" autoFocus aria-label="새 동작 세트 이름" value={saveAs.name} onChange={(e) => setSaveAs({ ...saveAs, name: e.target.value })} />
-                <button className="btn primary small">라이브러리에 추가</button>
-                <button type="button" className="btn small" onClick={() => setSaveAs(null)}>취소</button>
+              <form className="saveas" onSubmit={(e) => { e.preventDefault(); saveGroupAsBlock(); }}>
+                <label className="field">운동부위<input className="input" autoFocus value={saveAs.part} onChange={(e) => setSaveAs({ ...saveAs, part: e.target.value })} placeholder="예: 코어" /></label>
+                <label className="field">기구<input className="input" value={saveAs.equipment} onChange={(e) => setSaveAs({ ...saveAs, equipment: e.target.value })} placeholder="예: 리포머" /></label>
+                <label className="field" style={{ flex: "2 1 200px" }}>메모<input className="input" value={saveAs.note} onChange={(e) => setSaveAs({ ...saveAs, note: e.target.value })} placeholder="예: 초급, 데드버그 시리즈" /></label>
+                <div className="saveas-foot">
+                  <span className="muted" style={{ fontSize: 13 }}>이름: <strong style={{ color: "var(--ink)" }}>{blockName(saveAs.part, saveAs.equipment, saveAs.note) || "—"}</strong></span>
+                  <button className="btn primary small">라이브러리에 추가</button>
+                  <button type="button" className="btn small" onClick={() => setSaveAs(null)}>취소</button>
+                </div>
               </form>
             )}
             {g.items.map((l) => {

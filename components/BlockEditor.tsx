@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { createBlock, replaceBlockLines } from "@/lib/blocks";
+import { blockKind, blockName, createBlock, DUP_MSG, nameTaken, replaceBlockLines } from "@/lib/blocks";
 
 type L = { key: number; line_type: string; step_no: number | null; setup: string; content: string; note: string };
 type Raw = { line_type: string; step_no: number | null; setup: string | null; content: string | null; note: string | null };
@@ -14,7 +14,8 @@ const toL = (r: Partial<Raw>): L => ({ key: seq++, line_type: r.line_type ?? "�
 /** inline: shown expanded inside the /blocks list (no own datalist, stays on the list after copy/delete). */
 export default function BlockEditor({ block, initialLines, names, inline = false, onDeleted }: { block: Block; initialLines: Raw[]; names: string[]; inline?: boolean; onDeleted?: () => void }) {
   const router = useRouter();
-  const [meta, setMeta] = useState({ name: block.name, body_part: block.body_part ?? "", kind: block.kind, equipment: block.equipment ?? "", note: block.note ?? "" });
+  const [meta, setMeta] = useState({ body_part: block.body_part ?? "", equipment: block.equipment ?? "", note: block.note ?? "" });
+  const autoName = blockName(meta.body_part, meta.equipment, meta.note);
   const [lines, setLines] = useState<L[]>(() => (initialLines.length ? initialLines.map(toL) : [toL({ step_no: 1 })]));
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,10 +33,15 @@ export default function BlockEditor({ block, initialLines, names, inline = false
   });
 
   async function save(asCopy = false) {
-    if (!meta.name.trim()) { setMsg("동작 세트 이름을 입력하세요."); return; }
+    if (!meta.body_part.trim()) { setMsg("운동부위를 입력하세요."); return; }
+    const name = autoName;
     setBusy(true); setMsg("");
     try {
-      const body = { name: meta.name.trim(), body_part: meta.body_part || null, kind: meta.kind, equipment: meta.equipment || null, note: meta.note || null };
+      const body = { name, body_part: meta.body_part.trim() || null, kind: blockKind(meta.body_part), equipment: meta.equipment.trim() || null, note: meta.note.trim() || null };
+      if (await nameTaken(name, asCopy ? undefined : block.id)) {
+        setMsg(asCopy ? `복제하려면 메모(또는 운동부위·기구)를 바꿔 이름이 겹치지 않게 하세요. 지금 이름: "${name}"` : DUP_MSG(name));
+        return;
+      }
       if (block.id && !asCopy) {
         const { error } = await createClient().from("blocks").update(body).eq("id", block.id);
         if (error) throw error;
@@ -43,7 +49,7 @@ export default function BlockEditor({ block, initialLines, names, inline = false
         setMsg("저장됨");
         router.refresh();
       } else {
-        const id = await createBlock({ ...body, name: asCopy ? `${body.name} (복제)` : body.name, source: "직접 추가" }, lines);
+        const id = await createBlock({ ...body, source: "직접 추가" }, lines);
         router.push(inline ? `/blocks?open=${id}#b${id}` : `/blocks/${id}`);
         if (inline) router.refresh();
       }
@@ -70,18 +76,16 @@ export default function BlockEditor({ block, initialLines, names, inline = false
       {!inline && <datalist id="ex-names">{names.map((n) => <option key={n} value={n} />)}</datalist>}
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="row">
-          <label className="field" style={{ flex: "3 1 280px" }}>동작 세트 이름<input className="input" value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} placeholder="예: 코어 · 데드버그 시리즈" /></label>
-          <label className="field" style={{ flex: "1 1 140px" }}>종류
-            <select className="select" value={meta.kind} onChange={(e) => setMeta({ ...meta, kind: e.target.value })}>
-              <option value="main">메인 동작 세트</option><option value="stretch">스트레칭·쿨다운</option>
-            </select>
-          </label>
-        </div>
-        <div className="row">
-          <label className="field" style={{ flex: "1 1 180px" }}>운동부위<input className="input" value={meta.body_part} onChange={(e) => setMeta({ ...meta, body_part: e.target.value })} placeholder="예: 코어" /></label>
+          <label className="field" style={{ flex: "1 1 180px" }}>운동부위<input className="input" value={meta.body_part} onChange={(e) => setMeta({ ...meta, body_part: e.target.value })} placeholder="예: 코어, 스트레칭" /></label>
           <label className="field" style={{ flex: "2 1 220px" }}>기구<input className="input" value={meta.equipment} onChange={(e) => setMeta({ ...meta, equipment: e.target.value })} placeholder="예: 리포머 / 짐볼" /></label>
         </div>
-        <label className="field">메모<input className="input" value={meta.note} onChange={(e) => setMeta({ ...meta, note: e.target.value })} placeholder="언제 쓰는 동작 세트인지, 주의점 등" /></label>
+        <label className="field">메모<input className="input" value={meta.note} onChange={(e) => setMeta({ ...meta, note: e.target.value })} placeholder="이름 뒤에 붙습니다 — 예: 초급, 허리 주의, 데드버그 시리즈" /></label>
+        <div className="block-name-preview">
+          <span className="muted">동작 세트 이름 (자동)</span>
+          <strong>{autoName || "운동부위를 입력하세요"}</strong>
+          {block.id && block.name !== autoName && autoName && <span className="muted" style={{ fontSize: 12 }}>저장하면 &quot;{block.name}&quot;에서 바뀝니다</span>}
+          {blockKind(meta.body_part) === "stretch" && <span className="chip">스트레칭·쿨다운</span>}
+        </div>
       </section>
 
       <section className="block">

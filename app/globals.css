@@ -286,3 +286,10 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .sg-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; position: relative; z-index: 2; }
 .btn.sg-hide { background: transparent; border-color: transparent; color: var(--muted); }
 .btn.sg-hide:hover { color: #b3261e; border-color: var(--line); }
+
+/* 동작 세트 이름 자동 */
+.block-name-preview { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 10px 12px; background: #faf9f6; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; }
+.block-name-preview strong { font-size: 15px; }
+.saveas { display: flex; flex-wrap: wrap; gap: 8px 10px; padding: 4px 4px 12px; align-items: flex-end; }
+.saveas .field { flex: 1 1 140px; }
+.saveas-foot { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
