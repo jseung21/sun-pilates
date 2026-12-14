@@ -18,7 +18,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
   const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
   if (!s) notFound();
   const [{ data: lines }, { data: member }, { data: names }, { data: att }, { data: prev }] = await Promise.all([
-    supabase.from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note, source_block_id").eq("session_id", s.id).order("line_no").limit(1000),
+    supabase.from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note, source_block_id, set_equipment, set_note").eq("session_id", s.id).order("line_no").limit(1000),
     s.member_id ? supabase.from("members").select("id, name, cautions, traits, direction").eq("id", s.member_id).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("exercise_usage").select("exercise, personal_count, group_count").order("personal_count", { ascending: false }).limit(1000),
     s.kind === "group" ? supabase.from("attendance").select("id, class_time, attendee, tag").eq("session_id", s.id).order("id") : Promise.resolve({ data: [] }),
@@ -26,7 +26,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
       ? supabase.from("sessions").select("id, session_no, session_date").eq("member_id", s.member_id).lt("session_date", s.session_date ?? "9999-12-31").order("session_date", { ascending: false }).limit(1).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
-  const { data: blocks } = await supabase.from("blocks").select("id, name, body_part, kind").order("name").limit(1000);
+  const { data: blocks } = await supabase.from("blocks").select("id, name, body_part, kind, equipment, note").order("name").limit(1000);
   const srcIds = [...new Set((lines ?? []).map((l) => l.source_block_id).filter((x): x is number => x != null))];
   const sources: Record<number, { name: string; sig: string }> = {};
   if (srcIds.length) {

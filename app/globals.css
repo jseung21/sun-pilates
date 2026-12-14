@@ -293,3 +293,11 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .saveas { display: flex; flex-wrap: wrap; gap: 8px 10px; padding: 4px 4px 12px; align-items: flex-end; }
 .saveas .field { flex: 1 1 140px; }
 .saveas-foot { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* 수업 수정: 동작 세트 머리(운동부위·기구·메모) */
+.set-head { display: flex; align-items: flex-end; gap: 10px; padding: 2px 4px 8px; flex-wrap: wrap; }
+.set-order { width: 54px; font-weight: 700; text-align: center; }
+.set-fields { flex: 1 1 420px; display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.set-fields .field { flex: 1 1 150px; }
+.set-fields .set-memo { flex: 2 1 200px; }
+.set-name { margin: 0 4px 10px; }

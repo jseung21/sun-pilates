@@ -76,7 +76,7 @@ export const blockName = (part?: string | null, equipment?: string | null, note?
   [part, equipment, note].map(cleanPart).filter(Boolean).join(" | ");
 /** 종류는 운동부위로 정함: 스트레칭·쿨다운이면 stretch. */
 export const blockKind = (part?: string | null) => (/스트레칭|쿨다운/.test(part ?? "") ? "stretch" : "main");
-/** 수업 안 동작 세트의 이름: 라이브러리에서 불러온 세트면 그 이름, 아니면 "운동부위 | 수업 기구". */
-export function lessonSetName(part: string | null | undefined, order: string, equipment?: string | null, libraryName?: string | null) {
-  return libraryName || blockName(cleanPart(part) || (order === "*" ? "스트레칭" : ""), equipment) || "동작 세트";
+/** 수업 안 동작 세트의 이름 = "운동부위 | 기구 | 메모". 세트 기구가 비어 있으면 수업 기구를 씀. */
+export function lessonSetName(part: string | null | undefined, order: string, equipment?: string | null, note?: string | null) {
+  return blockName(cleanPart(part) || (order === "*" ? "스트레칭" : ""), equipment, note) || "동작 세트";
 }

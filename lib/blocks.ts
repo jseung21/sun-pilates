@@ -2,7 +2,7 @@
 import { createClient } from "@/lib/supabase/client";
 import type { BlockLineLike } from "@/lib/util";
 
-export type BlockMeta = { id: number; name: string; body_part: string | null; kind: string; equipment?: string | null };
+export type BlockMeta = { id: number; name: string; body_part: string | null; kind: string; equipment?: string | null; note?: string | null };
 
 export { blockName, blockKind } from "@/lib/util";
 

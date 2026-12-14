@@ -3,10 +3,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fmtDate, lessonSetName } from "@/lib/util";
-import { fetchBlockNames } from "@/lib/blocks";
 
 type Item = { id: number; session_no: number | null; session_date: string | null; class_time: string | null; equipment: string | null; purpose: string | null; memo: string | null };
-type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id?: number | null };
+type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; set_equipment?: string | null; set_note?: string | null };
 
 /** "지난 수업": right-side drawer listing earlier lessons; click one to read its sequence underneath. */
 export default function PastLessonsDrawer({ kind, memberId, currentId, title }: { kind: string; memberId: number | null; currentId: number; title: string }) {
@@ -15,7 +14,6 @@ export default function PastLessonsDrawer({ kind, memberId, currentId, title }: 
   const [err, setErr] = useState("");
   const [openId, setOpenId] = useState<number | null>(null);
   const [lines, setLines] = useState<Record<number, Line[]>>({});
-  const [libNames, setLibNames] = useState<Record<number, string>>({});
   const [limit, setLimit] = useState(20);
 
   useEffect(() => {
@@ -38,11 +36,8 @@ export default function PastLessonsDrawer({ kind, memberId, currentId, title }: 
     if (openId === id) { setOpenId(null); return; }
     setOpenId(id);
     if (!lines[id]) {
-      const { data } = await createClient().from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note, source_block_id").eq("session_id", id).order("line_no").limit(500);
-      const got = (data ?? []) as Line[];
-      const names = await fetchBlockNames(got.map((l) => l.source_block_id));
-      setLibNames((n) => ({ ...n, ...names }));
-      setLines((m) => ({ ...m, [id]: got }));
+      const { data } = await createClient().from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note, set_equipment, set_note").eq("session_id", id).order("line_no").limit(500);
+      setLines((m) => ({ ...m, [id]: (data ?? []) as Line[] }));
     }
   }
 
@@ -78,7 +73,7 @@ export default function PastLessonsDrawer({ kind, memberId, currentId, title }: 
                   </span>
                   <span className="pl-eq">{[it.equipment, it.purpose].filter(Boolean).join(" · ")}</span>
                 </button>
-                {isOpen && <Detail id={it.id} memo={it.memo} lines={lines[it.id]} equipment={it.equipment} libNames={libNames} />}
+                {isOpen && <Detail id={it.id} memo={it.memo} lines={lines[it.id]} equipment={it.equipment} />}
               </div>
             );
           })}
@@ -91,15 +86,15 @@ export default function PastLessonsDrawer({ kind, memberId, currentId, title }: 
   );
 }
 
-function Detail({ id, memo, lines, equipment, libNames }: { id: number; memo: string | null; lines?: Line[]; equipment: string | null; libNames: Record<number, string> }) {
+function Detail({ id, memo, lines, equipment }: { id: number; memo: string | null; lines?: Line[]; equipment: string | null }) {
   if (!lines) return <div className="row muted pl-body" style={{ gap: 8 }}><span className="spinner small" aria-hidden />불러오는 중…</div>;
-  const groups: { order: string; part: string; src: number | null; items: Line[] }[] = [];
+  const groups: { order: string; part: string; eq: string; memo: string; items: Line[] }[] = [];
   for (const l of lines) {
     if (!(l.content ?? "").trim() && !(l.setup ?? "").trim()) continue;
     const order = l.block_order ?? "";
     const last = groups[groups.length - 1];
-    if (last && last.order === order) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; if (last.src !== (l.source_block_id ?? null)) last.src = null; }
-    else groups.push({ order, part: l.body_part ?? "", src: l.source_block_id ?? null, items: [l] });
+    if (last && last.order === order) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; if (!last.eq && l.set_equipment) last.eq = l.set_equipment; if (!last.memo && l.set_note) last.memo = l.set_note; }
+    else groups.push({ order, part: l.body_part ?? "", eq: l.set_equipment ?? "", memo: l.set_note ?? "", items: [l] });
   }
   return (
     <div className="pl-body">
@@ -107,7 +102,7 @@ function Detail({ id, memo, lines, equipment, libNames }: { id: number; memo: st
       {groups.length === 0 && <div className="muted" style={{ fontSize: 13 }}>적힌 동작이 없습니다.</div>}
       {groups.map((g, i) => (
         <div key={i} className="pl-block">
-          <div className="pl-block-head">{g.order && g.order !== "*" ? `${g.order}. ` : g.order === "*" ? "* " : ""}{lessonSetName(g.part, g.order, equipment, g.src != null ? libNames[g.src] : undefined)}</div>
+          <div className="pl-block-head">{g.order && g.order !== "*" ? `${g.order}. ` : g.order === "*" ? "* " : ""}{lessonSetName(g.part, g.order, g.eq || equipment, g.memo)}</div>
           {g.items.map((l, j) => (
             <div key={j} className={l.line_type === "동작" ? "pl-line" : "pl-line setup"}>
               {l.line_type === "동작" ? (l.step_no != null ? `${l.step_no}) ` : "") : "세팅 · "}

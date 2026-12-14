@@ -5,18 +5,17 @@ import { createClient } from "@/lib/supabase/client";
 import { copyGroupSession } from "@/lib/actions";
 import SubmitButton from "@/components/SubmitButton";
 import { fmtDate, lessonSetName } from "@/lib/util";
-import { fetchBlockNames } from "@/lib/blocks";
 
 export type Slot = { time: string; names: string[]; tags: string[]; planned: boolean; sessionId: number; own: boolean };
 export type GroupDay = { key: string; id: number; date: string | null; equipment: string | null; purpose: string | null; review: string | null; moves: number; people: number; slots: Slot[] };
-type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null };
+type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; set_equipment: string | null; set_note: string | null };
 
 const cache = new Map<number, Promise<Line[]>>();
 function loadLines(id: number) {
   if (!cache.has(id)) {
     cache.set(id, (async () => {
       const { data, error } = await createClient().from("session_lines")
-        .select("block_order, body_part, setup, line_type, step_no, content, note, source_block_id").eq("session_id", id).order("line_no").limit(1000);
+        .select("block_order, body_part, setup, line_type, step_no, content, note, set_equipment, set_note").eq("session_id", id).order("line_no").limit(1000);
       if (error) { cache.delete(id); throw new Error(error.message); }
       return (data ?? []) as Line[];
     })());
@@ -73,12 +72,11 @@ export default function GroupDays({ days }: { days: GroupDay[] }) {
 
 function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
   const [lines, setLines] = useState<Line[] | null>(null);
-  const [libNames, setLibNames] = useState<Record<number, string>>({});
   const [err, setErr] = useState("");
   useEffect(() => {
     let alive = true;
     loadLines(slot.sessionId)
-      .then(async (l) => { const names = await fetchBlockNames(l.map((x) => x.source_block_id)); if (alive) { setLibNames(names); setLines(l); } })
+      .then((l) => { if (alive) setLines(l); })
       .catch((e) => { if (alive) setErr(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
   }, [slot.sessionId]);
@@ -86,12 +84,12 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
   const copy = copyGroupSession.bind(null, slot.sessionId, time);
 
   // group consecutive lines by their block order
-  const groups: { order: string; part: string; src: number | null; items: Line[] }[] = [];
+  const groups: { order: string; part: string; eq: string; memo: string; items: Line[] }[] = [];
   for (const l of lines ?? []) {
     const order = l.block_order ?? "";
     const last = groups[groups.length - 1];
-    if (last && last.order === order) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; if (last.src !== l.source_block_id) last.src = null; }
-    else groups.push({ order, part: l.body_part ?? "", src: l.source_block_id, items: [l] });
+    if (last && last.order === order) { last.items.push(l); if (!last.part && l.body_part) last.part = l.body_part; if (!last.eq && l.set_equipment) last.eq = l.set_equipment; if (!last.memo && l.set_note) last.memo = l.set_note; }
+    else groups.push({ order, part: l.body_part ?? "", eq: l.set_equipment ?? "", memo: l.set_note ?? "", items: [l] });
   }
 
   return (
@@ -116,7 +114,7 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
         {lines && lines.length === 0 && <div className="muted" style={{ fontSize: 13 }}>이 날은 동작 기록이 없습니다.</div>}
         {groups.map((g, i) => (
           <div key={i} className="gseq">
-            <div className="gseq-head">{g.order && g.order !== "*" ? `${g.order}. ` : g.order === "*" ? "* " : ""}{lessonSetName(g.part, g.order, day.equipment, g.src != null ? libNames[g.src] : undefined)}</div>
+            <div className="gseq-head">{g.order && g.order !== "*" ? `${g.order}. ` : g.order === "*" ? "* " : ""}{lessonSetName(g.part, g.order, g.eq || day.equipment, g.memo)}</div>
             {g.items.map((l, j) => (
               <div key={j} className={l.line_type === "동작" ? "gseq-line" : "gseq-line muted"}>
                 {l.line_type === "동작" && l.step_no != null ? `${l.step_no}) ` : ""}{l.content || l.setup}{l.note ? <span className="muted"> · {l.note}</span> : null}

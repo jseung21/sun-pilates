@@ -6,7 +6,7 @@ import SessionView from "@/components/SessionView";
 import { fmtDate } from "@/lib/util";
 
 export type LessonRow = { id: number; session_no: number | null; session_date: string | null; date_raw: string | null; class_time: string | null; equipment: string | null; purpose: string | null; memo: string | null; parts: string[] };
-type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null };
+type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null; set_equipment: string | null; set_note: string | null };
 
 /** Member page lesson list: click a lesson to read its sequence right below it (several can be open). */
 export default function MemberLessons({ rows, forbidden }: { rows: LessonRow[]; forbidden: string[] }) {
@@ -19,7 +19,7 @@ export default function MemberLessons({ rows, forbidden }: { rows: LessonRow[]; 
     next.add(id); setOpen(next);
     if (data[id] && data[id] !== "err") return;
     const sb = createClient();
-    const { data: lines, error } = await sb.from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note, source_block_id").eq("session_id", id).order("line_no").limit(500);
+    const { data: lines, error } = await sb.from("session_lines").select("block_order, body_part, setup, line_type, step_no, content, note, source_block_id, set_equipment, set_note").eq("session_id", id).order("line_no").limit(500);
     if (error) { setData((d) => ({ ...d, [id]: "err" })); return; }
     const srcIds = [...new Set((lines ?? []).map((l) => l.source_block_id).filter((x): x is number => x != null))];
     const setNames: Record<number, string> = {};

@@ -3,17 +3,17 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { deleteSession } from "@/lib/actions";
-import { blockSignature, hitForbidden } from "@/lib/util";
-import { blockKind, blockName, createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
+import { blockSignature, hitForbidden, lessonSetName } from "@/lib/util";
+import { blockKind, createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
 
-type Line = { key: number; block_order: string; body_part: string; setup: string; line_type: string; step_no: number | null; content: string; note: string; src: number | null };
+type Line = { key: number; block_order: string; body_part: string; set_equipment: string; set_note: string; setup: string; line_type: string; step_no: number | null; content: string; note: string; src: number | null };
 type Session = { id: number; kind: string; session_no: number | null; session_date: string | null; class_time?: string | null; equipment: string | null; purpose: string | null; memo: string | null; status: string };
-type Raw = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id?: number | null };
+type Raw = { block_order: string | null; body_part: string | null; set_equipment?: string | null; set_note?: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id?: number | null };
 export type SourceInfo = Record<number, { name: string; sig: string }>;
 
 let seq = 1;
 const toLine = (r: Partial<Raw>): Line => ({
-  key: seq++, block_order: r.block_order ?? "", body_part: r.body_part ?? "", setup: r.setup ?? "",
+  key: seq++, block_order: r.block_order ?? "", body_part: r.body_part ?? "", set_equipment: r.set_equipment ?? "", set_note: r.set_note ?? "", setup: r.setup ?? "",
   line_type: r.line_type ?? "동작", step_no: r.step_no ?? null, content: r.content ?? "", note: r.note ?? "", src: r.source_block_id ?? null,
 });
 
@@ -60,7 +60,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   const [err, setErr] = useState("");
   const [pick, setPick] = useState("");
   const [picking, setPicking] = useState(false);
-  const [saveAs, setSaveAs] = useState<{ order: string; first: number; part: string; equipment: string; note: string } | null>(null);
   const [blockMsg, setBlockMsg] = useState("");
   const [changed, setChanged] = useState(false);
   const dirty = () => { setStatus("idle"); setChanged(true); };
@@ -94,7 +93,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     setLines((ls) => {
       const i = ls.findIndex((l) => l.key === key);
       const base = ls[i];
-      const nl = toLine({ block_order: base.block_order, body_part: base.body_part, line_type: "동작", step_no: base.step_no != null ? base.step_no + 1 : 1, source_block_id: base.src });
+      const nl = toLine({ block_order: base.block_order, body_part: base.body_part, set_equipment: base.set_equipment, set_note: base.set_note, line_type: "동작", step_no: base.step_no != null ? base.step_no + 1 : 1, source_block_id: base.src });
       const c = [...ls]; c.splice(i + 1, 0, nl); return c;
     });
     dirty();
@@ -115,8 +114,9 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       try {
         const bl = await fetchBlockLines(found.id);
         const order = nextOrder(found.kind);
-        const add = bl.map((l) => toLine({ ...l, block_order: order, body_part: found.body_part, source_block_id: found.id }));
-        setLines((ls) => [...ls, ...(add.length ? add : [toLine({ block_order: order, body_part: found.body_part, step_no: 1, source_block_id: found.id })])]);
+        const meta = { block_order: order, body_part: found.body_part, set_equipment: found.equipment ?? null, set_note: found.note ?? null, source_block_id: found.id };
+        const add = bl.map((l) => toLine({ ...l, ...meta }));
+        setLines((ls) => [...ls, ...(add.length ? add : [toLine({ ...meta, step_no: 1 })])]);
         setSources((s) => ({ ...s, [found.id]: { name: found.name, sig: blockSignature(bl) } }));
         setPick("");
         dirty();
@@ -128,19 +128,19 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       return;
     }
     const order = nextOrder(kind ?? "main");
-    setLines((ls) => [...ls, toLine({ block_order: order, body_part: kind ? "" : name, step_no: 1 })]);
-    if (!kind && name) setBlockMsg(`"${name}" 동작 세트가 라이브러리에 없어 빈 동작 세트로 시작합니다. 다 쓴 뒤 "동작 세트로 저장"을 누르면 라이브러리에 추가됩니다.`);
+    setLines((ls) => [...ls, toLine({ block_order: order, body_part: kind === "stretch" ? "스트레칭" : kind ? "" : name, step_no: 1 })]);
+    if (!kind && name) setBlockMsg(`"${name}" 동작 세트가 라이브러리에 없어 운동부위를 "${name}"(으)로 한 빈 동작 세트로 시작합니다. 기구·메모를 적고 동작을 넣은 뒤 "동작 세트로 저장"을 누르면 라이브러리에 추가됩니다.`);
     setPick("");
     dirty();
   }
 
   // consecutive lines that share a block marker form one block, as on paper / in the excel layout
   const groups = useMemo(() => {
-    const out: { order: string; part: string; items: Line[]; src: number | null }[] = [];
+    const out: { order: string; part: string; eq: string; memo: string; items: Line[]; src: number | null }[] = [];
     for (const l of lines) {
       const last = out[out.length - 1];
       if (last && last.order === l.block_order) last.items.push(l);
-      else out.push({ order: l.block_order, part: l.body_part, items: [l], src: null });
+      else out.push({ order: l.block_order, part: l.body_part, eq: l.set_equipment, memo: l.set_note, items: [l], src: null });
     }
     for (const g of out) {
       const s = g.items[0]?.src ?? null;
@@ -200,6 +200,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       .filter((l) => l.content.trim() || l.note.trim() || l.setup.trim() || l.body_part.trim())
       .map((l, i) => ({
         session_id: session.id, line_no: i + 1, block_order: l.block_order || null, body_part: l.body_part || null,
+        set_equipment: l.set_equipment.trim() || null, set_note: l.set_note.trim() || null,
         setup: l.setup || null, line_type: l.line_type, step_no: l.step_no, content: l.content || null, note: l.note || null,
         source_block_id: l.src,
       }));
@@ -224,27 +225,27 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     return true;
   }
 
-  /** Save one block of this lesson to the library as a new block, then link the lesson's lines to it. */
-  async function saveGroupAsBlock() {
-    if (!saveAs) return;
-    const name = blockName(saveAs.part, saveAs.equipment, saveAs.note);
-    if (!saveAs.part.trim()) { setBlockMsg("운동부위를 입력하세요."); return; }
-    const g = groups.find((x) => x.items[0]?.key === saveAs.first);
+  /** Save one block of this lesson to the library under its "운동부위 | 기구 | 메모" name, then link the lesson's lines to it. */
+  async function saveGroupAsBlock(first: number) {
+    const g = groups.find((x) => x.items[0]?.key === first);
     if (!g) return;
+    const part = g.part.trim() || (g.order === "*" ? "스트레칭" : "");
+    if (!part) { setBlockMsg("동작 세트로 저장하려면 운동부위를 입력하세요."); return; }
+    const equipment = g.eq.trim() || head.equipment.trim();
+    const name = lessonSetName(part, g.order, equipment, g.memo);
     setBlockMsg("");
     try {
-      const kind = blockKind(saveAs.part);
+      const kind = blockKind(part);
       const id = await createBlock(
-        { name, body_part: saveAs.part.trim(), kind, equipment: saveAs.equipment.trim() || null, note: saveAs.note.trim() || null, source: "수업에서 저장", origin: originLabel },
+        { name, body_part: part, kind, equipment: equipment || null, note: g.memo.trim() || null, source: "수업에서 저장", origin: originLabel },
         g.items,
       );
       const keys = new Set(g.items.map((l) => l.key));
-      const next = lines.map((l) => (keys.has(l.key) ? { ...l, src: id } : l));
+      const next = lines.map((l) => (keys.has(l.key) ? { ...l, src: id, body_part: part, set_equipment: equipment, set_note: g.memo.trim() } : l));
       setLines(next);
       setSources((s) => ({ ...s, [id]: { name, sig: blockSignature(g.items) } }));
-      setBlocks((b) => [...b, { id, name, body_part: saveAs.part.trim(), kind }]);
+      setBlocks((b) => [...b, { id, name, body_part: part, kind, equipment: equipment || null, note: g.memo.trim() || null }]);
       setBlockMsg(`"${name}" 동작 세트를 라이브러리에 추가했습니다.`);
-      setSaveAs(null);
       await save(false, next);
     } catch (e) {
       setBlockMsg(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
@@ -312,41 +313,34 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 
       {groups.map((g, gi) => {
         const srcInfo = g.src != null ? sources[g.src] : undefined;
-        const modified = srcInfo ? blockSignature(g.items) !== srcInfo.sig : false;
+        const setName = lessonSetName(g.part, g.order, g.eq || head.equipment, g.memo);
+        const modified = srcInfo ? blockSignature(g.items) !== srcInfo.sig || setName !== srcInfo.name : false;
         const hasContent = g.items.some((l) => l.content.trim());
         const first = g.items[0].key;
         return (
           <section key={first} className="block">
-            <div className="row" style={{ gap: 8, padding: "2px 4px 8px" }}>
-              <input className="input" aria-label="동작 세트 순서" value={g.order} onChange={(e) => g.items.forEach((l) => set(l.key, { block_order: e.target.value }))} style={{ width: 54, fontWeight: 700, textAlign: "center" }} />
-              <input className="input" aria-label="운동부위" value={g.part} placeholder="운동부위 (예: 코어)" onChange={(e) => g.items.forEach((l) => set(l.key, { body_part: e.target.value }))} style={{ maxWidth: 240, fontWeight: 700 }} />
-              {srcInfo && <span className="chip accent" title="라이브러리에서 불러온 동작 세트">동작 세트: {srcInfo.name}</span>}
-              {modified && <span className="chip warn">수정됨</span>}
-              <span style={{ flex: 1 }} />
+            <div className="set-head">
+              <input className="input set-order" aria-label="동작 세트 순서" value={g.order} onChange={(e) => g.items.forEach((l) => set(l.key, { block_order: e.target.value }))} />
+              <div className="set-fields">
+                <label className="field">운동부위<input className="input" value={g.part} placeholder="예: 코어" onChange={(e) => g.items.forEach((l) => set(l.key, { body_part: e.target.value }))} /></label>
+                <label className="field">기구<input className="input" value={g.eq} placeholder={head.equipment ? `수업 기구: ${head.equipment}` : "예: 리포머"} onChange={(e) => g.items.forEach((l) => set(l.key, { set_equipment: e.target.value }))} /></label>
+                <label className="field set-memo">메모<input className="input" value={g.memo} placeholder="이름 뒤에 붙습니다 — 예: 초급, 데드버그 시리즈" onChange={(e) => g.items.forEach((l) => set(l.key, { set_note: e.target.value }))} /></label>
+              </div>
               <span className="row block-tools" style={{ gap: 4 }}>
                 <button type="button" className="btn small icon" title="동작 세트를 위로" aria-label="동작 세트를 위로" disabled={gi === 0} onClick={() => moveBlock(gi, -1)}>▲</button>
                 <button type="button" className="btn small icon" title="동작 세트를 아래로" aria-label="동작 세트를 아래로" disabled={gi === groups.length - 1} onClick={() => moveBlock(gi, 1)}>▼</button>
                 <button type="button" className="btn small danger" title="이 동작 세트 통째로 삭제" onClick={() => setAskBlock(gi)}>세트 삭제</button>
               </span>
+            </div>
+            <div className="block-name-preview set-name">
+              <span className="muted">동작 세트 이름 (자동)</span>
+              <strong>{setName}</strong>
+              {srcInfo && <span className="chip accent" title={`라이브러리: ${srcInfo.name}`}>라이브러리</span>}
+              {modified && <span className="chip warn">수정됨</span>}
               {hasContent && (!srcInfo || modified) && (
-                <button type="button" className="btn small" onClick={() => { setBlockMsg(""); setSaveAs({
-                  order: g.order, first,
-                  part: g.part || (g.order === "*" ? "스트레칭" : ""), equipment: head.equipment ?? "", note: modified ? "수정" : "",
-                }); }}>{modified ? "새 동작 세트로 저장" : "동작 세트로 저장"}</button>
+                <button type="button" className="btn small" style={{ marginLeft: "auto" }} onClick={() => saveGroupAsBlock(first)}>{modified ? "새 동작 세트로 저장" : "동작 세트로 저장"}</button>
               )}
             </div>
-            {saveAs?.first === first && (
-              <form className="saveas" onSubmit={(e) => { e.preventDefault(); saveGroupAsBlock(); }}>
-                <label className="field">운동부위<input className="input" autoFocus value={saveAs.part} onChange={(e) => setSaveAs({ ...saveAs, part: e.target.value })} placeholder="예: 코어" /></label>
-                <label className="field">기구<input className="input" value={saveAs.equipment} onChange={(e) => setSaveAs({ ...saveAs, equipment: e.target.value })} placeholder="예: 리포머" /></label>
-                <label className="field" style={{ flex: "2 1 200px" }}>메모<input className="input" value={saveAs.note} onChange={(e) => setSaveAs({ ...saveAs, note: e.target.value })} placeholder="예: 초급, 데드버그 시리즈" /></label>
-                <div className="saveas-foot">
-                  <span className="muted" style={{ fontSize: 13 }}>이름: <strong style={{ color: "var(--ink)" }}>{blockName(saveAs.part, saveAs.equipment, saveAs.note) || "—"}</strong></span>
-                  <button className="btn primary small">라이브러리에 추가</button>
-                  <button type="button" className="btn small" onClick={() => setSaveAs(null)}>취소</button>
-                </div>
-              </form>
-            )}
             {g.items.map((l) => {
               const hit = hitForbidden(l.content, forbidden);
               return (
