@@ -83,6 +83,15 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pick, setPick] = useState("");
   const [pickPart, setPickPart] = useState("");
+  const [pickOpenId, setPickOpenId] = useState<number | null>(null);
+  const [pickLines, setPickLines] = useState<Record<number, { line_type: string; content: string | null; setup: string | null; note: string | null }[] | "err">>({});
+  async function togglePick(id: number) {
+    if (pickOpenId === id) { setPickOpenId(null); return; }
+    setPickOpenId(id);
+    if (pickLines[id]) return;
+    try { const bl = await fetchBlockLines(id); setPickLines((m) => ({ ...m, [id]: bl })); }
+    catch { setPickLines((m) => ({ ...m, [id]: "err" })); }
+  }
   const [picking, setPicking] = useState(false);
   const [blockMsg, setBlockMsg] = useState("");
   const [setState, setSetState] = useState<Record<number, { busy?: boolean; msg?: string; err?: string }>>({});
@@ -393,7 +402,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn primary" onClick={() => { setPick(""); setPickPart(""); setPickerOpen(true); }}>+ 동작 세트 추가</button>
+          <button type="button" className="btn primary" onClick={() => { setPick(""); setPickPart(""); setPickOpenId(null); setPickerOpen(true); }}>+ 동작 세트 추가</button>
           <span className="muted" style={{ fontSize: 13 }}>동작 세트 라이브러리에서 검색해 골라 넣습니다.</span>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -431,12 +440,38 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
                   .filter((b) => words.every((w) => b.name.toLowerCase().includes(w)))
                   .sort((x, y) => x.name.localeCompare(y.name, "ko"));
                 if (!list.length) return <div className="muted" style={{ padding: 12 }}>맞는 동작 세트가 없습니다. 아래 &quot;빈 동작 세트&quot;로 새로 만들 수 있습니다.</div>;
-                return list.map((b) => (
-                  <button key={b.id} type="button" className="picker-item" disabled={picking} onClick={() => addBlock(undefined, b)}>
-                    <SetTitle size="md" part={b.body_part} equipment={b.equipment} memo={b.note} />
-                    <span className="picker-add">{picking ? "넣는 중…" : "추가"}</span>
-                  </button>
-                ));
+                return list.map((b) => {
+                  const isOpen = pickOpenId === b.id;
+                  const pl = pickLines[b.id];
+                  return (
+                    <div key={b.id} className={isOpen ? "picker-row open" : "picker-row"}>
+                      <div className="picker-item">
+                        <button type="button" className="picker-toggle" aria-expanded={isOpen} onClick={() => togglePick(b.id)}>
+                          <svg className="acc-caret" viewBox="0 0 24 24" width="14" height="14" aria-hidden><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                          <SetTitle size="md" part={b.body_part} equipment={b.equipment} memo={b.note} />
+                        </button>
+                        <button type="button" className="picker-add" disabled={picking} onClick={() => addBlock(undefined, b)}>{picking ? "넣는 중…" : "추가"}</button>
+                      </div>
+                      {isOpen && (
+                        <div className="picker-detail">
+                          {!pl ? <span className="muted">불러오는 중…</span>
+                            : pl === "err" ? <span className="err">불러오지 못했습니다.</span>
+                            : pl.length === 0 ? <span className="muted">적힌 동작이 없습니다.</span>
+                            : (() => {
+                              const nums = seqNumbers(pl);
+                              return pl.map((l, k) => (
+                                <div key={k} className={l.line_type === "동작" ? "pl-line" : "pl-line setup"}>
+                                  {nums[k] != null ? `${nums[k]}) ` : "세팅 · "}
+                                  {(l.content || l.setup || "").replace(/\s*>\s*/g, " › ")}
+                                  {l.note && <span className="muted"> ({l.note})</span>}
+                                </div>
+                              ));
+                            })()}
+                        </div>
+                      )}
+                    </div>
+                  );
+                });
               })()}
             </div>
             <div className="row" style={{ gap: 8 }}>
