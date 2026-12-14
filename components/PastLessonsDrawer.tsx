@@ -177,14 +177,14 @@ export default function PastLessonsDrawer({ kind, memberId, memberName, currentI
       </aside>
 
       {askCopy && (
-        <div className="modal-back" role="presentation" style={{ zIndex: 80 }} onClick={() => !copying && setAskCopy(null)}>
+        <div className="modal-back" role="presentation" onClick={() => !copying && setAskCopy(null)}>
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="copy-title" onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => { if (e.key === "Escape" && !copying) setAskCopy(null); }}>
             <h3 id="copy-title">이 수업 전체를 복사할까요?</h3>
             <p>
               <strong>{whoLabel} {label(askCopy)}</strong>의 동작 세트 전체를 지금 수업으로 가져옵니다.<br />
               지금 수업에 있는 동작 세트는 <strong>모두 지워지고</strong> 바로 저장됩니다(저장하지 않은 수정 내용도 사라집니다).
-              회차·날짜·시간·수업 메모{kind === "group" ? "·참석 회원" : ""}은 그대로입니다.
+              {kind === "group" ? "날짜·시간·수업 메모·참석 회원은" : "회차·날짜·시간·수업 메모는"} 그대로입니다.
             </p>
             {copyErr && <p className="err">복사하지 못했습니다: {copyErr}</p>}
             <div className="modal-actions">
