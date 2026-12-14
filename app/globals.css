@@ -324,3 +324,9 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .line-tag { display: inline-flex; align-items: center; justify-content: center; height: 34px; font-size: 12px; font-weight: 700; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
 .line-no { display: inline-flex; align-items: center; justify-content: center; height: 34px; font-size: 15px; font-weight: 700; color: var(--accent-ink); background: var(--accent-soft); border-radius: 8px; font-variant-numeric: tabular-nums; }
+.pl-search { padding: 10px 14px 8px; border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 8px; }
+.pl-who { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-who .chip { cursor: pointer; border: 0; }
+.pl-matches { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-match { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink); }
+.pl-match:hover { background: var(--accent-soft); border-color: var(--accent); }

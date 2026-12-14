@@ -10,9 +10,9 @@ import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
 
-export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; new?: string; edit?: string; t?: string; existing?: string }> }) {
+export default async function SessionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; new?: string; edit?: string; t?: string; existing?: string; c?: string }> }) {
   const { id } = await params;
-  const { from, new: isNew, edit, t, existing } = await searchParams;
+  const { from, new: isNew, edit, t, existing, c: copiedAt } = await searchParams;
   const editing = !!edit;
   const supabase = await createClient();
   const { data: s } = await supabase.from("sessions").select("*").eq("id", Number(id)).maybeSingle();
@@ -118,6 +118,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         <div className="col-2" style={{ flex: "3 1 560px" }}>
           {editing ? (
           <SessionEditor
+              key={copiedAt ?? "base"}
               session={{ id: s.id, kind: s.kind, session_no: s.session_no, session_date: s.session_date, class_time: s.kind === "group" ? s.class_time : time, equipment: s.equipment, purpose: s.purpose, memo: s.memo, status: s.status }}
               initialLines={lines ?? []}
               forbidden={forbiddenWords(member?.cautions)}
@@ -150,7 +151,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         </aside>
         )}
       </div>
-      <PastLessonsDrawer kind={s.kind} memberId={s.member_id} currentId={s.id} title={member ? `${member.name} 회원` : "그룹수업"} />
+      <PastLessonsDrawer kind={s.kind} memberId={s.member_id} memberName={member?.name ?? null} currentId={s.id} editing={editing} editHref={`/sessions/${s.id}?edit=1${slot ? `&t=${slot}` : ""}`} />
     </>
   );
 }
