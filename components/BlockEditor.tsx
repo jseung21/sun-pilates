@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import SetTitle from "@/components/SetTitle";
+import { seqNumbers } from "@/lib/util";
 import { blockKind, blockName, createBlock, DUP_MSG, nameTaken, replaceBlockLines } from "@/lib/blocks";
 
 type L = { key: number; line_type: string; step_no: number | null; setup: string; content: string; note: string };
@@ -22,6 +23,7 @@ export default function BlockEditor({ block, initialLines, names, inline = false
   const [busy, setBusy] = useState(false);
   const [armDelete, setArmDelete] = useState(false);
 
+  const nums = seqNumbers(lines);
   const set = (key: number, patch: Partial<L>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const move = (key: number, d: -1 | 1) => setLines((ls) => {
     const i = ls.findIndex((l) => l.key === key), j = i + d;
@@ -90,9 +92,9 @@ export default function BlockEditor({ block, initialLines, names, inline = false
       </section>
 
       <section className="block">
-        {lines.map((l) => (
+        {lines.map((l, li) => (
           <div key={l.key} className="line">
-            {l.line_type === "동작" ? <input className="input" aria-label="동작 번호" inputMode="numeric" value={l.step_no ?? ""} placeholder="번호" onChange={(e) => set(l.key, { step_no: e.target.value ? Number(e.target.value) : null })} /> : <span className="line-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
+            {nums[li] != null ? <span className="line-no" aria-label={`동작 ${nums[li]}`}>{nums[li]}</span> : <span className="line-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
             <input className="input wide" list="ex-names" aria-label="내용" value={l.content} placeholder={l.line_type === "동작" ? "동작 (자동완성)" : "세팅·자세 안내"} onChange={(e) => set(l.key, { content: e.target.value })} />
             <input className="input wide" aria-label="비고" value={l.note} placeholder="비고·링크" onChange={(e) => set(l.key, { note: e.target.value })} />
             <div className="row wide" style={{ gap: 4, flexWrap: "nowrap" }}>

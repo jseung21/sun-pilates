@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { copyGroupSession } from "@/lib/actions";
 import SubmitButton from "@/components/SubmitButton";
-import { fmtDate, sameSet } from "@/lib/util";
+import { fmtDate, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 
 export type Slot = { time: string; names: string[]; tags: string[]; planned: boolean; sessionId: number; own: boolean };
@@ -116,9 +116,9 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
         {groups.map((g, i) => (
           <div key={i} className="gseq">
             <div className="gseq-head"><span className="set-no">{g.order || "·"}</span><SetTitle size="sm" part={g.part} equipment={g.eq || day.equipment} memo={g.memo} stretch={g.order === "*"} /></div>
-            {g.items.map((l, j) => (
+            {g.items.map((l, j, arr) => (
               <div key={j} className={l.line_type === "동작" ? "gseq-line" : "gseq-line muted"}>
-                {l.line_type === "동작" && l.step_no != null ? `${l.step_no}) ` : ""}{l.content || l.setup}{l.note ? <span className="muted"> · {l.note}</span> : null}
+                {l.line_type === "동작" ? `${seqNumbers(arr)[j]}) ` : ""}{l.content || l.setup}{l.note ? <span className="muted"> · {l.note}</span> : null}
               </div>
             ))}
           </div>

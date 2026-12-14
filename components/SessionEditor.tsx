@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { hitForbidden, lessonSetName, sameSet } from "@/lib/util";
+import { hitForbidden, lessonSetName, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
 
@@ -21,7 +21,7 @@ const toLine = (r: Partial<Raw>, bid: number): Line => ({
 const hasText = (l: Line) => !!(l.content.trim() || l.note.trim() || l.setup.trim());
 /** What gets compared to decide whether a 동작 세트 changed since it was last saved. */
 const sigOf = (ls: Line[]) => JSON.stringify(ls.filter((l) => hasText(l) || l.body_part.trim()).map((l) => [
-  l.block_order.trim(), l.body_part.trim(), l.set_equipment.trim(), l.set_note.trim(), l.line_type, l.step_no ?? null, l.setup.trim(), l.content.trim(), l.note.trim(),
+  l.block_order.trim(), l.body_part.trim(), l.set_equipment.trim(), l.set_note.trim(), l.line_type, l.setup.trim(), l.content.trim(), l.note.trim(),
 ]));
 
 type Att = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
@@ -161,10 +161,14 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     const supabase = createClient();
     const del = await supabase.from("session_lines").delete().eq("session_id", session.id);
     if (del.error) throw new Error(del.error.message);
-    const rows = rowsSrc.filter((l) => hasText(l) || l.body_part.trim()).map((l, i) => ({
+    const kept = rowsSrc.filter((l) => hasText(l) || l.body_part.trim());
+    const count = new Map<number, number>();
+    const rows = kept.map((l, i) => ({
       session_id: session.id, line_no: i + 1, block_order: l.block_order || null, body_part: l.body_part || null,
       set_equipment: l.set_equipment.trim() || null, set_note: l.set_note.trim() || null,
-      setup: l.setup || null, line_type: l.line_type, step_no: l.step_no, content: l.content || null, note: l.note || null, source_block_id: l.src,
+      setup: l.setup || null, line_type: l.line_type,
+      step_no: l.line_type === "동작" ? (count.set(l.bid, (count.get(l.bid) ?? 0) + 1), count.get(l.bid)!) : null,
+      content: l.content || null, note: l.note || null, source_block_id: l.src,
     }));
     if (rows.length) {
       const ins = await supabase.from("session_lines").insert(rows);
@@ -336,6 +340,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 
       {groups.map((g, gi) => {
         const dirty = isDirty(g.bid, g.items);
+        const nums = seqNumbers(g.items);
         const st = setState[g.bid] ?? {};
         return (
           <section key={g.bid} className={dirty ? "block dirty" : "block"}>
@@ -356,11 +361,12 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
               <span className="muted">동작 세트 이름 (자동)</span>
               <SetTitle size="md" part={g.part} equipment={g.eq} memo={g.memo} stretch={g.order === "*"} />
             </div>
-            {g.items.map((l) => {
+            {g.items.map((l, li) => {
               const hit = hitForbidden(l.content, forbidden);
+              const no = nums[li];
               return (
                 <div key={l.key} className={hit ? "line flag" : "line"}>
-                  {l.line_type === "동작" ? <input className="input" aria-label="동작 번호" inputMode="numeric" value={l.step_no ?? ""} placeholder="번호" onChange={(e) => set(l.key, { step_no: e.target.value ? Number(e.target.value) : null })} /> : <span className="line-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
+                  {no != null ? <span className="line-no" aria-label={`동작 ${no}`}>{no}</span> : <span className="line-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
                   <div className="wide">
                     <input className="input content" list="ex-names" aria-label="내용" value={l.content} placeholder={l.line_type === "동작" ? "동작 (자동완성)" : "세팅·자세 안내"} onChange={(e) => set(l.key, { content: e.target.value })} />
                     {hit && <div className="tag-warn">금기·주의: {hit}</div>}

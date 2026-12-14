@@ -1,6 +1,6 @@
 "use client";
 import { createClient } from "@/lib/supabase/client";
-import type { BlockLineLike } from "@/lib/util";
+import { seqNumbers, type BlockLineLike } from "@/lib/util";
 
 export type BlockMeta = { id: number; name: string; body_part: string | null; kind: string; equipment?: string | null; note?: string | null };
 
@@ -46,10 +46,11 @@ export async function replaceBlockLines(blockId: number, lines: BlockLineLike[])
   const supabase = createClient();
   const del = await supabase.from("block_lines").delete().eq("block_id", blockId);
   if (del.error) throw del.error;
-  const rows = lines
-    .filter((l) => (l.content ?? "").trim() || (l.note ?? "").trim() || (l.setup ?? "").trim())
+  const kept = lines.filter((l) => (l.content ?? "").trim() || (l.note ?? "").trim() || (l.setup ?? "").trim());
+  const nums = seqNumbers(kept);
+  const rows = kept
     .map((l, i) => ({
-      block_id: blockId, line_no: i + 1, line_type: l.line_type, step_no: l.step_no ?? null,
+      block_id: blockId, line_no: i + 1, line_type: l.line_type, step_no: nums[i],
       setup: l.setup || null, content: l.content || null, note: l.note || null,
     }));
   if (rows.length) {

@@ -323,3 +323,4 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .sv-head .st { flex: 1 1 auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .line-tag { display: inline-flex; align-items: center; justify-content: center; height: 34px; font-size: 12px; font-weight: 700; color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; }
+.line-no { display: inline-flex; align-items: center; justify-content: center; height: 34px; font-size: 15px; font-weight: 700; color: var(--accent-ink); background: var(--accent-soft); border-radius: 8px; font-variant-numeric: tabular-nums; }

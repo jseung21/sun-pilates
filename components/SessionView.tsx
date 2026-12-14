@@ -1,4 +1,4 @@
-import { hitForbidden, sameSet } from "@/lib/util";
+import { hitForbidden, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null; set_equipment?: string | null; set_note?: string | null };
@@ -25,6 +25,7 @@ export default function SessionView({ lines, setNames, forbidden, equipment }: {
     <div className="sv">
       {visible.map((g, i) => {
         const stretch = g.order === "*";
+        const nums = seqNumbers(g.items);
         return (
           <section key={i} className={stretch ? "sv-block stretch" : "sv-block"}>
             <header className="sv-head">
@@ -46,7 +47,7 @@ export default function SessionView({ lines, setNames, forbidden, equipment }: {
                 }
                 return (
                   <li key={j} className={hit ? "sv-move hit" : "sv-move"}>
-                    <span className="sv-step">{l.step_no ?? ""}</span>
+                    <span className="sv-step">{nums[j] ?? ""}</span>
                     <span className="sv-text">
                       {text.split(/\s*>\s*/).map((part, k, arr) => (
                         <span key={k}>{part}{k < arr.length - 1 && <span className="sv-arrow" aria-label="다음">›</span>}</span>

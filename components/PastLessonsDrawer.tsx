@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { fmtDate, sameSet } from "@/lib/util";
+import { fmtDate, sameSet, seqNumbers } from "@/lib/util";
 import SetTitle from "@/components/SetTitle";
 
 type Item = { id: number; session_no: number | null; session_date: string | null; class_time: string | null; equipment: string | null; purpose: string | null; memo: string | null };
@@ -104,9 +104,9 @@ function Detail({ id, memo, lines, equipment }: { id: number; memo: string | nul
       {groups.map((g, i) => (
         <div key={i} className="pl-block">
           <div className="pl-block-head"><span className="set-no">{g.order || "·"}</span><SetTitle size="sm" part={g.part} equipment={g.eq || equipment} memo={g.memo} stretch={g.order === "*"} /></div>
-          {g.items.map((l, j) => (
+          {g.items.map((l, j, arr) => (
             <div key={j} className={l.line_type === "동작" ? "pl-line" : "pl-line setup"}>
-              {l.line_type === "동작" ? (l.step_no != null ? `${l.step_no}) ` : "") : "세팅 · "}
+              {l.line_type === "동작" ? `${seqNumbers(arr)[j]}) ` : "세팅 · "}
               {(l.content || l.setup || "").replace(/\s*>\s*/g, " › ")}
               {l.note && <span className="muted"> ({l.note})</span>}
             </div>

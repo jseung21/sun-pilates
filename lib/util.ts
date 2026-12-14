@@ -91,3 +91,9 @@ export function sameSet(a: SetKey, b: SetKey) {
   if (a.source_block_id != null && b.source_block_id != null && a.source_block_id !== b.source_block_id) return false;
   return true;
 }
+
+/** 동작 번호: 세트 안 "동작" 줄에 순서대로 1, 2, 3… (세팅·메모 줄은 번호 없음). */
+export function seqNumbers<T extends { line_type: string }>(items: T[]): (number | null)[] {
+  let n = 0;
+  return items.map((l) => (l.line_type === "동작" ? ++n : null));
+}
