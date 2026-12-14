@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { fmtDate, lessonSetName, sameSet } from "@/lib/util";
+import { fmtDate, sameSet } from "@/lib/util";
+import SetTitle from "@/components/SetTitle";
 
 type Item = { id: number; session_no: number | null; session_date: string | null; class_time: string | null; equipment: string | null; purpose: string | null; memo: string | null };
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; set_equipment?: string | null; set_note?: string | null };
@@ -102,7 +103,7 @@ function Detail({ id, memo, lines, equipment }: { id: number; memo: string | nul
       {groups.length === 0 && <div className="muted" style={{ fontSize: 13 }}>적힌 동작이 없습니다.</div>}
       {groups.map((g, i) => (
         <div key={i} className="pl-block">
-          <div className="pl-block-head">{g.order && g.order !== "*" ? `${g.order}. ` : g.order === "*" ? "* " : ""}{lessonSetName(g.part, g.order, g.eq || equipment, g.memo)}</div>
+          <div className="pl-block-head"><span className="set-no">{g.order || "·"}</span><SetTitle size="sm" part={g.part} equipment={g.eq || equipment} memo={g.memo} stretch={g.order === "*"} /></div>
           {g.items.map((l, j) => (
             <div key={j} className={l.line_type === "동작" ? "pl-line" : "pl-line setup"}>
               {l.line_type === "동작" ? (l.step_no != null ? `${l.step_no}) ` : "") : "세팅 · "}

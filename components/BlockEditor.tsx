@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import SetTitle from "@/components/SetTitle";
 import { blockKind, blockName, createBlock, DUP_MSG, nameTaken, replaceBlockLines } from "@/lib/blocks";
 
 type L = { key: number; line_type: string; step_no: number | null; setup: string; content: string; note: string };
@@ -82,7 +83,7 @@ export default function BlockEditor({ block, initialLines, names, inline = false
         <label className="field">메모<input className="input" value={meta.note} onChange={(e) => setMeta({ ...meta, note: e.target.value })} placeholder="이름 뒤에 붙습니다 — 예: 초급, 허리 주의, 데드버그 시리즈" /></label>
         <div className="block-name-preview">
           <span className="muted">동작 세트 이름 (자동)</span>
-          <strong>{autoName || "운동부위를 입력하세요"}</strong>
+          {autoName ? <SetTitle size="md" part={meta.body_part} equipment={meta.equipment} memo={meta.note} /> : <strong>운동부위를 입력하세요</strong>}
           {block.id && block.name !== autoName && autoName && <span className="muted" style={{ fontSize: 12 }}>저장하면 &quot;{block.name}&quot;에서 바뀝니다</span>}
           {blockKind(meta.body_part) === "stretch" && <span className="chip">스트레칭·쿨다운</span>}
         </div>

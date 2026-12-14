@@ -4,7 +4,8 @@ import { Fragment, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { copyGroupSession } from "@/lib/actions";
 import SubmitButton from "@/components/SubmitButton";
-import { fmtDate, lessonSetName, sameSet } from "@/lib/util";
+import { fmtDate, sameSet } from "@/lib/util";
+import SetTitle from "@/components/SetTitle";
 
 export type Slot = { time: string; names: string[]; tags: string[]; planned: boolean; sessionId: number; own: boolean };
 export type GroupDay = { key: string; id: number; date: string | null; equipment: string | null; purpose: string | null; review: string | null; moves: number; people: number; slots: Slot[] };
@@ -114,7 +115,7 @@ function SlotPanel({ day, slot }: { day: GroupDay; slot: Slot }) {
         {lines && lines.length === 0 && <div className="muted" style={{ fontSize: 13 }}>이 날은 동작 기록이 없습니다.</div>}
         {groups.map((g, i) => (
           <div key={i} className="gseq">
-            <div className="gseq-head">{g.order && g.order !== "*" ? `${g.order}. ` : g.order === "*" ? "* " : ""}{lessonSetName(g.part, g.order, g.eq || day.equipment, g.memo)}</div>
+            <div className="gseq-head"><span className="set-no">{g.order || "·"}</span><SetTitle size="sm" part={g.part} equipment={g.eq || day.equipment} memo={g.memo} stretch={g.order === "*"} /></div>
             {g.items.map((l, j) => (
               <div key={j} className={l.line_type === "동작" ? "gseq-line" : "gseq-line muted"}>
                 {l.line_type === "동작" && l.step_no != null ? `${l.step_no}) ` : ""}{l.content || l.setup}{l.note ? <span className="muted"> · {l.note}</span> : null}

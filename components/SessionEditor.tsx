@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { hitForbidden, lessonSetName, sameSet } from "@/lib/util";
+import SetTitle from "@/components/SetTitle";
 import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
 
 /** One line of the lesson. bid = which 동작 세트 (block) it belongs to, stable while editing. */
@@ -334,7 +335,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       {flagged > 0 && <div className="warn">이 회원의 금기·주의에 걸리는 동작이 {flagged}개 있습니다. 주황색 칸을 확인하세요.</div>}
 
       {groups.map((g, gi) => {
-        const setName = lessonSetName(g.part, g.order, g.eq, g.memo);
         const dirty = isDirty(g.bid, g.items);
         const st = setState[g.bid] ?? {};
         return (
@@ -354,7 +354,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             </div>
             <div className="block-name-preview set-name">
               <span className="muted">동작 세트 이름 (자동)</span>
-              <strong>{setName}</strong>
+              <SetTitle size="md" part={g.part} equipment={g.eq} memo={g.memo} stretch={g.order === "*"} />
             </div>
             {g.items.map((l) => {
               const hit = hitForbidden(l.content, forbidden);

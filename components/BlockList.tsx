@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import BlockEditor from "@/components/BlockEditor";
+import SetTitle from "@/components/SetTitle";
 import { fmtDate } from "@/lib/util";
 
-export type BlockRow = { id: number; name: string; kind: string; equipment: string | null; moves: number; usage: string };
+export type BlockRow = { id: number; name: string; kind: string; body_part: string | null; equipment: string | null; note: string | null; moves: number; usage: string };
 type Raw = { line_type: string; step_no: number | null; setup: string | null; content: string | null; note: string | null };
 type Detail = {
   block: { id: number; name: string; body_part: string | null; kind: string; equipment: string | null; note: string | null; source: string | null; origin: string | null; history_count: number | null };
@@ -52,9 +53,7 @@ export default function BlockList({ blocks, names, openId }: { blocks: BlockRow[
           <div key={b.id} id={`b${b.id}`} className={isOpen ? "acc open" : "acc"}>
             <button type="button" className="acc-head" aria-expanded={isOpen} aria-controls={`bp${b.id}`} onClick={() => toggle(b.id)}>
               <svg className="acc-caret" viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              <strong style={{ flex: "1 1 240px", textAlign: "left" }}>{b.name}</strong>
-              {b.kind === "stretch" && <span className="chip">스트레칭</span>}
-              {b.equipment && <span className="muted">{b.equipment}</span>}
+              <span style={{ flex: "1 1 240px", display: "flex" }}><SetTitle size="md" part={b.body_part} equipment={b.equipment} memo={b.note} /></span>
               <span className="muted">동작 {b.moves}</span>
               {b.usage && <span className="muted">{b.usage}</span>}
             </button>

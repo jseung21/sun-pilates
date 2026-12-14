@@ -1,4 +1,5 @@
-import { hitForbidden, lessonSetName, sameSet } from "@/lib/util";
+import { hitForbidden, sameSet } from "@/lib/util";
+import SetTitle from "@/components/SetTitle";
 
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null; set_equipment?: string | null; set_note?: string | null };
 
@@ -24,12 +25,11 @@ export default function SessionView({ lines, setNames, forbidden, equipment }: {
     <div className="sv">
       {visible.map((g, i) => {
         const stretch = g.order === "*";
-        const title = lessonSetName(g.part, g.order, g.eq || equipment, g.memo);
         return (
           <section key={i} className={stretch ? "sv-block stretch" : "sv-block"}>
             <header className="sv-head">
               <span className="sv-no" aria-hidden>{stretch ? "*" : g.order || "·"}</span>
-              <h3>{title}</h3>
+              <SetTitle as="h3" part={g.part} equipment={g.eq || equipment} memo={g.memo} stretch={stretch} />
             </header>
             <ol className="sv-lines">
               {g.items.map((l, j) => {

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import BlockEditor from "@/components/BlockEditor";
+import SetTitle from "@/components/SetTitle";
 import { fmtDate } from "@/lib/util";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,8 @@ export default async function BlockPage({ params }: { params: Promise<{ id: stri
     <>
       <header className="row">
         <Link href="/blocks">← 동작 세트</Link>
-        <h1 style={{ flex: "1 1 280px" }}>{b.name}</h1>
+        <h1 className="sr-only">{b.name}</h1>
+        <div style={{ flex: "1 1 280px", display: "flex" }}><SetTitle size="lg" part={b.body_part} equipment={b.equipment} memo={b.note} /></div>
       </header>
       <div className="muted">{[b.source, b.origin ? `처음: ${b.origin}` : "", b.history_count ? `엑셀 기록에서 ${b.history_count}번 쓰임` : ""].filter(Boolean).join(" · ")}</div>
       <div className="cols">

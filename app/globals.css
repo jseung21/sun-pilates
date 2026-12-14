@@ -303,3 +303,22 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .set-name { margin: 0 4px 10px; }
 .save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .block.dirty { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
+
+/* 동작 세트 제목 두 줄: 운동부위 / (기구 칩 · 메모) */
+.st { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; text-align: left; }
+.st-main { margin: 0; font-weight: 700; color: var(--ink); line-height: 1.3; }
+.st-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--ink-2); line-height: 1.4; font-weight: 400; }
+.st-eq { background: #eef4f2; color: var(--accent-ink); border-radius: 6px; padding: 1px 8px; }
+.st-memo { color: var(--muted); }
+.st-lg .st-main { font-size: 18px; }
+.st-lg .st-sub { font-size: 13px; }
+.st-md .st-main { font-size: 16px; }
+.st-md .st-sub { font-size: 13px; }
+.st-sm .st-main { font-size: 14px; color: var(--accent-ink); }
+.st-sm .st-sub { font-size: 12px; }
+.st-sm .st-eq { padding: 0 6px; }
+.pl-block-head, .gseq-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 4px; font-weight: 400; color: inherit; }
+.set-no { min-width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; }
+.block-name-preview .st { flex: 1 1 auto; }
+.sv-head .st { flex: 1 1 auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

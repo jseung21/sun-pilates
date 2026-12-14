@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function Blocks({ searchParams }: { searchParams: Promise<{ q?: string; part?: string; kind?: string; open?: string }> }) {
   const { q = "", part = "", kind = "", open = "" } = await searchParams;
   const supabase = await createClient();
-  let bq = supabase.from("blocks").select("id, name, body_part, kind, equipment, source, history_count, updated_at").order("name").limit(1000);
+  let bq = supabase.from("blocks").select("id, name, body_part, kind, equipment, note, source, history_count, updated_at").order("name").limit(1000);
   const qs = q.replace(/["\\]/g, "");
   if (qs) bq = bq.or(`name.ilike."%${qs}%",body_part.ilike."%${qs}%"`);
   if (part) bq = bq.ilike("body_part", `%${part}%`);
@@ -62,7 +62,7 @@ export default async function Blocks({ searchParams }: { searchParams: Promise<{
           openId={open ? Number(open) : null}
           names={(names ?? []).map((n) => n.exercise)}
           blocks={(blocks ?? []).map((b) => ({
-            id: b.id, name: b.name, kind: b.kind, equipment: b.equipment, moves: moves.get(b.id) ?? 0,
+            id: b.id, name: b.name, kind: b.kind, body_part: b.body_part, equipment: b.equipment, note: b.note, moves: moves.get(b.id) ?? 0,
             usage: [b.history_count ? `기록 ${b.history_count}회` : "", usedIn.get(b.id)?.size ? `앱 ${usedIn.get(b.id)!.size}회` : ""].filter(Boolean).join(" · "),
           }))}
         />
