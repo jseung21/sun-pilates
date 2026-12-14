@@ -335,7 +335,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             <div className="block-name-preview set-name">
               <span className="muted">동작 세트 이름 (자동)</span>
               <strong>{setName}</strong>
-              {srcInfo && <span className="chip accent" title={`라이브러리: ${srcInfo.name}`}>라이브러리</span>}
               {modified && <span className="chip warn">수정됨</span>}
               {hasContent && (!srcInfo || modified) && (
                 <button type="button" className="btn small" style={{ marginLeft: "auto" }} onClick={() => saveGroupAsBlock(first)}>{modified ? "새 동작 세트로 저장" : "동작 세트로 저장"}</button>

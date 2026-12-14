@@ -24,14 +24,12 @@ export default function SessionView({ lines, setNames, forbidden, equipment }: {
     <div className="sv">
       {visible.map((g, i) => {
         const stretch = g.order === "*";
-        const lib = g.src != null ? setNames[g.src] : undefined;
         const title = lessonSetName(g.part, g.order, g.eq || equipment, g.memo);
         return (
           <section key={i} className={stretch ? "sv-block stretch" : "sv-block"}>
             <header className="sv-head">
               <span className="sv-no" aria-hidden>{stretch ? "*" : g.order || "·"}</span>
               <h3>{title}</h3>
-              {lib && <span className="chip accent" title="동작 세트 라이브러리에서 불러옴">라이브러리</span>}
             </header>
             <ol className="sv-lines">
               {g.items.map((l, j) => {
