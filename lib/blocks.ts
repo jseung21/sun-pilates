@@ -5,9 +5,9 @@ import type { BlockLineLike } from "@/lib/util";
 export type BlockMeta = { id: number; name: string; body_part: string | null; kind: string; equipment?: string | null };
 
 const clean = (s?: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
-/** 동작 세트 이름 = "운동부위 / 기구 / 메모" (빈 칸은 빼고). */
+/** 동작 세트 이름 = "운동부위 | 기구 | 메모" (빈 칸은 빼고). 기구 값에 "/"가 많아 구분자는 세로줄. */
 export const blockName = (part?: string | null, equipment?: string | null, note?: string | null) =>
-  [part, equipment, note].map(clean).filter(Boolean).join(" / ");
+  [part, equipment, note].map(clean).filter(Boolean).join(" | ");
 /** 종류는 운동부위로 정함: 스트레칭·쿨다운이면 stretch. */
 export const blockKind = (part?: string | null) => (/스트레칭|쿨다운/.test(part ?? "") ? "stretch" : "main");
 
