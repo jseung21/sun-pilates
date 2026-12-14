@@ -331,3 +331,11 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .pl-match { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 14px; cursor: pointer; color: var(--ink); }
 .pl-match:hover { background: var(--accent-soft); border-color: var(--accent); }
 .set-order.auto { display: inline-flex; align-items: center; justify-content: center; height: 38px; font-size: 16px; font-weight: 700; color: #fff; background: var(--accent); border-radius: 10px; align-self: flex-end; }
+.modal.picker { width: min(640px, 100%); max-height: min(80dvh, 720px); display: flex; flex-direction: column; gap: 12px; }
+.picker-parts { display: flex; flex-wrap: wrap; gap: 6px; }
+.picker-parts .chip { cursor: pointer; border: 0; }
+.picker-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 10px; }
+.picker-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line-soft); background: #fff; font: inherit; cursor: pointer; text-align: left; }
+.picker-item:last-child { border-bottom: 0; }
+.picker-item:hover { background: var(--accent-soft); }
+.picker-add { flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--accent-ink); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 12px; }

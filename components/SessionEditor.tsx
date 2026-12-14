@@ -80,7 +80,9 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     return m;
   });
   const [blocks, setBlocks] = useState<BlockMeta[]>(initialBlocks);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [pick, setPick] = useState("");
+  const [pickPart, setPickPart] = useState("");
   const [picking, setPicking] = useState(false);
   const [blockMsg, setBlockMsg] = useState("");
   const [setState, setSetState] = useState<Record<number, { busy?: boolean; msg?: string; err?: string }>>({});
@@ -127,9 +129,8 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   };
 
   /** Add a set from the library (exact name), or an empty set. It is kept in the lesson once its 저장 is pressed. */
-  async function addBlock(kind?: "stretch" | "main") {
-    const name = pick.trim();
-    const found = kind ? undefined : blocks.find((b) => b.name === name);
+  async function addBlock(kind?: "stretch" | "main", chosen?: BlockMeta) {
+    const found = chosen;
     setBlockMsg("");
     const bid = bseq++;
     if (found) {
@@ -139,7 +140,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         const meta = { block_order: nextOrder(found.kind), body_part: found.body_part, set_equipment: found.equipment ?? "", set_note: found.note ?? "", source_block_id: found.id };
         const add = bl.map((l) => toLine({ ...l, ...meta }, bid));
         setLines((ls) => [...ls, ...(add.length ? add : [toLine({ ...meta, step_no: 1 }, bid)])]);
-        setPick("");
+        setPickerOpen(false);
         setBlockMsg(`"${found.name}" 동작 세트를 넣었습니다. 그 세트의 "저장"을 눌러야 수업에 저장됩니다.`);
       } catch (e) {
         setBlockMsg(e instanceof Error ? e.message : "동작 세트를 불러오지 못했습니다.");
@@ -148,9 +149,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       }
       return;
     }
-    setLines((ls) => [...ls, toLine({ block_order: nextOrder(kind ?? "main"), body_part: kind === "stretch" ? "스트레칭" : kind ? "" : name, set_equipment: session.equipment ?? "", step_no: 1 }, bid)]);
-    if (!kind && name) setBlockMsg(`"${name}" 동작 세트가 라이브러리에 없어 운동부위를 "${name}"(으)로 한 빈 동작 세트를 만들었습니다. 기구·메모와 동작을 넣고 "저장"을 누르면 수업과 라이브러리에 저장됩니다.`);
-    setPick("");
+    setLines((ls) => [...ls, toLine({ block_order: nextOrder(kind ?? "main"), body_part: kind === "stretch" ? "스트레칭" : "", set_equipment: session.equipment ?? "", step_no: 1 }, bid)]);
   }
 
   /** Write the lesson's lines: the given set as it is now, every other set as last saved (unsaved edits stay on screen). */
@@ -286,7 +285,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <datalist id="ex-names">{names.map((n) => <option key={n} value={n} />)}</datalist>
-      <datalist id="block-names">{blocks.map((b) => <option key={b.id} value={b.name}>{b.kind === "stretch" ? "스트레칭" : b.body_part ?? ""}</option>)}</datalist>
 
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="row">
@@ -394,10 +392,10 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       })}
 
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <form className="row" style={{ gap: 8, flexWrap: "nowrap" }} onSubmit={(e) => { e.preventDefault(); addBlock(); }}>
-          <input className="input" list="block-names" aria-label="동작 세트 이름" value={pick} onChange={(e) => setPick(e.target.value)} placeholder="동작 세트 이름 입력 — 라이브러리 동작 세트가 자동완성됩니다" />
-          <button className="btn primary" disabled={picking || !pick.trim()}>{picking ? "불러오는 중…" : "동작 세트 추가"}</button>
-        </form>
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn primary" onClick={() => { setPick(""); setPickPart(""); setPickerOpen(true); }}>+ 동작 세트 추가</button>
+          <span className="muted" style={{ fontSize: 13 }}>동작 세트 라이브러리에서 검색해 골라 넣습니다.</span>
+        </div>
         <div className="row" style={{ gap: 8 }}>
           <button type="button" className="btn ghost small" onClick={() => addBlock("stretch")}>+ 빈 스트레칭 동작 세트</button>
           <button type="button" className="btn ghost small" onClick={() => addBlock("main")}>+ 빈 메인 동작 세트</button>
@@ -409,6 +407,45 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         <button type="button" className="btn" onClick={() => (anyDirty ? setAskLeave(true) : router.push(view))}>수정 마치기</button>
         {anyDirty && <span className="muted" style={{ fontSize: 13 }}>저장하지 않은 변경이 있습니다 — 각 칸의 &quot;저장&quot;을 누르세요.</span>}
       </div>
+
+      {pickerOpen && (
+        <div className="modal-back" role="presentation" onClick={() => !picking && setPickerOpen(false)}>
+          <div className="modal picker" role="dialog" aria-modal="true" aria-labelledby="pick-title" onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape" && !picking) setPickerOpen(false); }}>
+            <div className="row" style={{ alignItems: "center" }}>
+              <h3 id="pick-title" style={{ margin: 0, flex: 1 }}>동작 세트 추가</h3>
+              <button type="button" className="btn small" aria-label="닫기" onClick={() => setPickerOpen(false)}>✕</button>
+            </div>
+            <input className="input" autoFocus value={pick} onChange={(e) => setPick(e.target.value)} placeholder="운동부위·기구·메모로 검색 (예: 코어, 리포머)" aria-label="동작 세트 검색" />
+            <div className="picker-parts">
+              <button type="button" className={!pickPart ? "chip accent" : "chip"} onClick={() => setPickPart("")}>전체</button>
+              {[...new Set(blocks.map((b) => (b.body_part ?? "").trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, "ko")).map((p) => (
+                <button key={p} type="button" className={pickPart === p ? "chip accent" : "chip"} onClick={() => setPickPart(pickPart === p ? "" : p)}>{p}</button>
+              ))}
+            </div>
+            <div className="picker-list">
+              {(() => {
+                const words = pick.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                const list = blocks
+                  .filter((b) => !pickPart || (b.body_part ?? "").trim() === pickPart)
+                  .filter((b) => words.every((w) => b.name.toLowerCase().includes(w)))
+                  .sort((x, y) => x.name.localeCompare(y.name, "ko"));
+                if (!list.length) return <div className="muted" style={{ padding: 12 }}>맞는 동작 세트가 없습니다. 아래 &quot;빈 동작 세트&quot;로 새로 만들 수 있습니다.</div>;
+                return list.map((b) => (
+                  <button key={b.id} type="button" className="picker-item" disabled={picking} onClick={() => addBlock(undefined, b)}>
+                    <SetTitle size="md" part={b.body_part} equipment={b.equipment} memo={b.note} />
+                    <span className="picker-add">{picking ? "넣는 중…" : "추가"}</span>
+                  </button>
+                ));
+              })()}
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <button type="button" className="btn ghost small" onClick={() => { setPickerOpen(false); addBlock("stretch"); }}>+ 빈 스트레칭 동작 세트</button>
+              <button type="button" className="btn ghost small" onClick={() => { setPickerOpen(false); addBlock("main"); }}>+ 빈 메인 동작 세트</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {askBlock !== null && groups[askBlock] && (
         <div className="modal-back" role="presentation" onClick={() => setAskBlock(null)}>
