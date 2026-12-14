@@ -51,7 +51,6 @@ export default function MemberLessons({ rows, forbidden }: { rows: LessonRow[]; 
                 <div className="sv-meta">
                   <span><span className="sv-k">날짜</span><strong>{s.session_date ? fmtDate(s.session_date) : s.date_raw ?? "—"}</strong></span>
                   {s.class_time && <span><span className="sv-k">시간</span><strong>{s.class_time}</strong></span>}
-                  {s.equipment && <span><span className="sv-k">기구</span>{s.equipment}</span>}
                   {s.purpose && <span><span className="sv-k">목적</span>{s.purpose}</span>}
                 </div>
                 {s.memo && <div className="muted" style={{ whiteSpace: "pre-line", fontSize: 14 }}>{s.memo}</div>}

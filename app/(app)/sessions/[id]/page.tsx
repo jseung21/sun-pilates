@@ -79,7 +79,6 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
         <section className="card sv-meta">
           <span><span className="sv-k">날짜</span><strong>{fmtDate(s.session_date)}</strong></span>
           <span><span className="sv-k">시간</span><strong>{time ?? "미정"}</strong>{!s.class_time && !slot && scheduled && <span className="muted" style={{ fontSize: 12, marginLeft: 4 }}>(시간표)</span>}</span>
-          {s.equipment && <span><span className="sv-k">기구</span>{s.equipment}</span>}
           {s.purpose && <span><span className="sv-k">목적</span>{s.purpose}</span>}
           {s.kind === "group" && (() => {
             const focus = s.class_time ?? slot;
