@@ -1,125 +1,143 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { deleteSession } from "@/lib/actions";
-import { blockSignature, hitForbidden, lessonSetName } from "@/lib/util";
-import { blockKind, createBlock, fetchBlockLines, type BlockMeta } from "@/lib/blocks";
+import { hitForbidden, lessonSetName } from "@/lib/util";
+import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
 
-type Line = { key: number; block_order: string; body_part: string; set_equipment: string; set_note: string; setup: string; line_type: string; step_no: number | null; content: string; note: string; src: number | null };
+/** One line of the lesson. bid = which 동작 세트 (block) it belongs to, stable while editing. */
+type Line = { key: number; bid: number; block_order: string; body_part: string; set_equipment: string; set_note: string; setup: string; line_type: string; step_no: number | null; content: string; note: string; src: number | null };
 type Session = { id: number; kind: string; session_no: number | null; session_date: string | null; class_time?: string | null; equipment: string | null; purpose: string | null; memo: string | null; status: string };
 type Raw = { block_order: string | null; body_part: string | null; set_equipment?: string | null; set_note?: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id?: number | null };
 export type SourceInfo = Record<number, { name: string; sig: string }>;
 
 let seq = 1;
-const toLine = (r: Partial<Raw>): Line => ({
-  key: seq++, block_order: r.block_order ?? "", body_part: r.body_part ?? "", set_equipment: r.set_equipment ?? "", set_note: r.set_note ?? "", setup: r.setup ?? "",
+let bseq = 1;
+const toLine = (r: Partial<Raw>, bid: number): Line => ({
+  key: seq++, bid, block_order: r.block_order ?? "", body_part: r.body_part ?? "", set_equipment: r.set_equipment ?? "", set_note: r.set_note ?? "", setup: r.setup ?? "",
   line_type: r.line_type ?? "동작", step_no: r.step_no ?? null, content: r.content ?? "", note: r.note ?? "", src: r.source_block_id ?? null,
 });
+const hasText = (l: Line) => !!(l.content.trim() || l.note.trim() || l.setup.trim());
+/** What gets compared to decide whether a 동작 세트 changed since it was last saved. */
+const sigOf = (ls: Line[]) => JSON.stringify(ls.filter((l) => hasText(l) || l.body_part.trim()).map((l) => [
+  l.block_order.trim(), l.body_part.trim(), l.set_equipment.trim(), l.set_note.trim(), l.line_type, l.step_no ?? null, l.setup.trim(), l.content.trim(), l.note.trim(),
+]));
 
 type Att = { id: number; class_time: string | null; attendee: string | null; tag: string | null };
-/** 을/를 by the last syllable (digits read in Korean). */
-function eulReul(word: string) {
-  const c = word.trim().slice(-1);
-  if (/[0-9]/.test(c)) return "013678".includes(c) ? "을" : "를";
-  const code = c.charCodeAt(0) - 0xac00;
-  if (code < 0 || code > 11171) return "을(를)";
-  return code % 28 ? "을" : "를";
-}
 const GROUP_TIMES = ["09:10", "10:10", "11:10", "12:10", "13:10", "14:10", "15:10"];
 
-export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, sources: initialSources, originLabel, attendance = [], peopleNames = [], label = "이 수업", back = "/", slotTime = null }: {
-  session: Session; initialLines: Raw[]; forbidden: string[]; names: string[]; blocks: BlockMeta[]; sources: SourceInfo; originLabel: string;
+export default function SessionEditor({ session, initialLines, forbidden, names, blocks: initialBlocks, originLabel, attendance = [], peopleNames = [], slotTime = null }: {
+  session: Session; initialLines: Raw[]; forbidden: string[]; names: string[]; blocks: BlockMeta[]; sources?: SourceInfo; originLabel: string;
   attendance?: Att[]; peopleNames?: string[]; label?: string; back?: string; slotTime?: string | null;
 }) {
   const router = useRouter();
-  const [head, setHead] = useState({
+  const view = `/sessions/${session.id}${slotTime ? `?t=${slotTime}` : ""}`;
+
+  // ── 수업 정보 (회차·날짜·시간·목적·메모·참석 회원) ──
+  const initHead = {
     session_no: session.session_no?.toString() ?? "", session_date: session.session_date ?? "", class_time: session.class_time ?? "",
-    equipment: session.equipment ?? "", purpose: session.purpose ?? "", memo: session.memo ?? "",
-  });
-  const [lines, setLines] = useState<Line[]>(() => initialLines.map(toLine));
-  // group class: attendees for this class's time (rows recorded under other times are kept as they are)
-  // attendance time this screen edits: the class time, or the chosen slot of an all-day group class
+    purpose: session.purpose ?? "", memo: session.memo ?? "",
+  };
+  const [head, setHead] = useState(initHead);
+  const [headSaved, setHeadSaved] = useState(initHead);
   const attTime = session.class_time ?? slotTime ?? null;
   const sameTime = (a: Att) => (a.class_time ?? "") === (attTime ?? "");
-  const [attendees, setAttendees] = useState<string[]>(() => attendance.filter((a) => sameTime(a) && a.attendee).map((a) => a.attendee as string));
+  const initAtt = attendance.filter((a) => sameTime(a) && a.attendee).map((a) => a.attendee as string);
+  const [attendees, setAttendees] = useState<string[]>(initAtt);
+  const [attSaved, setAttSaved] = useState<string[]>(initAtt);
   const [personDraft, setPersonDraft] = useState("");
   const otherTimes = [...attendance.filter((a) => !sameTime(a) && a.attendee).reduce((m, a) => {
     const t = a.class_time ?? "시간 미정"; m.set(t, [...(m.get(t) ?? []), a.attendee as string]); return m;
   }, new Map<string, string[]>()).entries()].sort(([a], [b]) => a.localeCompare(b));
   const addPeople = (text: string) => {
-    const names = text.split(/[,，、/]+/).map((x) => x.trim()).filter(Boolean);
-    if (!names.length) return;
-    setAttendees((cur) => [...cur, ...names.filter((n) => !cur.includes(n))]);
+    const ns = text.split(/[,，、/]+/).map((x) => x.trim()).filter(Boolean);
+    if (!ns.length) return;
+    setAttendees((cur) => [...cur, ...ns.filter((n) => !cur.includes(n))]);
     setPersonDraft("");
-    dirty();
   };
+  const headDirty = JSON.stringify(head) !== JSON.stringify(headSaved) || JSON.stringify(attendees) !== JSON.stringify(attSaved);
+  const [headState, setHeadState] = useState<{ busy?: boolean; msg?: string; err?: string }>({});
+
+  // ── 동작 세트들 ──
+  // the old lesson-wide 기구 is copied into each set that has none, so every set carries its own 기구
+  const [lines, setLines] = useState<Line[]>(() => {
+    const out: Line[] = [];
+    let bid = 0, prev: string | null = null;
+    for (const r of initialLines) {
+      const order = r.block_order ?? "";
+      if (prev === null || order !== prev) { bid = bseq++; prev = order; }
+      out.push(toLine({ ...r, set_equipment: r.set_equipment || session.equipment || "" }, bid));
+    }
+    return out;
+  });
+  // last saved copy of each set (what the lesson holds in the database)
+  const [saved, setSaved] = useState<Record<number, Line[]>>(() => {
+    const m: Record<number, Line[]> = {};
+    for (const l of lines) (m[l.bid] ??= []).push({ ...l });
+    return m;
+  });
   const [blocks, setBlocks] = useState<BlockMeta[]>(initialBlocks);
-  const [sources, setSources] = useState<SourceInfo>(initialSources);
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [err, setErr] = useState("");
   const [pick, setPick] = useState("");
   const [picking, setPicking] = useState(false);
   const [blockMsg, setBlockMsg] = useState("");
-  const [changed, setChanged] = useState(false);
-  const dirty = () => { setStatus("idle"); setChanged(true); };
-  // in-app confirm dialog for 저장 / 취소 / 삭제
-  const [ask, setAsk] = useState<null | "save" | "cancel" | "delete">(null);
-  const [toast, setToast] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const view = `/sessions/${session.id}${slotTime ? `?t=${slotTime}` : ""}`;
-  async function confirmSave() {
-    setAsk(null);
-    if (await save()) { setToast("저장했습니다."); setTimeout(() => router.push(view), 700); }
-  }
-  function confirmCancel() { setAsk(null); router.push(view); }
-  async function confirmDelete() {
-    setDeleting(true);
-    const f = new FormData(); f.set("id", String(session.id)); f.set("back", back);
-    try { await deleteSession(f); } catch (e) { if (!(e instanceof Error && /NEXT_REDIRECT/.test(e.message))) { setDeleting(false); setAsk(null); setErr("삭제하지 못했습니다."); } }
-  }
+  const [setState, setSetState] = useState<Record<number, { busy?: boolean; msg?: string; err?: string }>>({});
+  const [askBlock, setAskBlock] = useState<number | null>(null);
+  const [askLeave, setAskLeave] = useState(false);
 
-  const set = (key: number, patch: Partial<Line>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); dirty(); };
-  const remove = (key: number) => { setLines((ls) => ls.filter((l) => l.key !== key)); dirty(); };
-  const move = (key: number, d: -1 | 1) => {
-    setLines((ls) => {
-      const i = ls.findIndex((l) => l.key === key), j = i + d;
-      if (i < 0 || j < 0 || j >= ls.length) return ls;
-      const c = [...ls]; [c[i], c[j]] = [c[j], c[i]]; return c;
-    });
-    dirty();
-  };
-  const addAfter = (key: number) => {
-    setLines((ls) => {
-      const i = ls.findIndex((l) => l.key === key);
-      const base = ls[i];
-      const nl = toLine({ block_order: base.block_order, body_part: base.body_part, set_equipment: base.set_equipment, set_note: base.set_note, line_type: "동작", step_no: base.step_no != null ? base.step_no + 1 : 1, source_block_id: base.src });
-      const c = [...ls]; c.splice(i + 1, 0, nl); return c;
-    });
-    dirty();
-  };
+  const groups = useMemo(() => {
+    const out: { bid: number; order: string; part: string; eq: string; memo: string; items: Line[] }[] = [];
+    for (const l of lines) {
+      const last = out[out.length - 1];
+      if (last && last.bid === l.bid) last.items.push(l);
+      else out.push({ bid: l.bid, order: l.block_order, part: l.body_part, eq: l.set_equipment, memo: l.set_note, items: [l] });
+    }
+    return out;
+  }, [lines]);
+  const isDirty = (bid: number, items: Line[]) => (saved[bid] ? sigOf(items) !== sigOf(saved[bid]) : items.some(hasText));
+  const anyDirty = headDirty || groups.some((g) => isDirty(g.bid, g.items));
+
+  useEffect(() => {
+    if (!anyDirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [anyDirty]);
+
+  const set = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const setGroup = (bid: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.bid === bid ? { ...l, ...patch } : l)));
+  const remove = (key: number) => setLines((ls) => ls.filter((l) => l.key !== key));
+  const move = (key: number, d: -1 | 1) => setLines((ls) => {
+    const i = ls.findIndex((l) => l.key === key), j = i + d;
+    if (i < 0 || j < 0 || j >= ls.length || ls[j].bid !== ls[i].bid) return ls;
+    const c = [...ls]; [c[i], c[j]] = [c[j], c[i]]; return c;
+  });
+  const addAfter = (key: number) => setLines((ls) => {
+    const i = ls.findIndex((l) => l.key === key);
+    const b = ls[i];
+    const nl = toLine({ block_order: b.block_order, body_part: b.body_part, set_equipment: b.set_equipment, set_note: b.set_note, line_type: "동작", step_no: b.step_no != null ? b.step_no + 1 : 1, source_block_id: b.src }, b.bid);
+    const c = [...ls]; c.splice(i + 1, 0, nl); return c;
+  });
   const nextOrder = (kind: string) => {
     if (kind === "stretch") return "*";
     const nums = lines.map((l) => Number(l.block_order)).filter((n) => !Number.isNaN(n) && n > 0);
     return String((nums.length ? Math.max(...nums) : 0) + 1);
   };
 
-  /** Add a block from the library (exact name match), or start an empty block named after what was typed. */
+  /** Add a set from the library (exact name), or an empty set. It is kept in the lesson once its 저장 is pressed. */
   async function addBlock(kind?: "stretch" | "main") {
     const name = pick.trim();
     const found = kind ? undefined : blocks.find((b) => b.name === name);
     setBlockMsg("");
+    const bid = bseq++;
     if (found) {
       setPicking(true);
       try {
         const bl = await fetchBlockLines(found.id);
-        const order = nextOrder(found.kind);
-        const meta = { block_order: order, body_part: found.body_part, set_equipment: found.equipment ?? null, set_note: found.note ?? null, source_block_id: found.id };
-        const add = bl.map((l) => toLine({ ...l, ...meta }));
-        setLines((ls) => [...ls, ...(add.length ? add : [toLine({ ...meta, step_no: 1 })])]);
-        setSources((s) => ({ ...s, [found.id]: { name: found.name, sig: blockSignature(bl) } }));
+        const meta = { block_order: nextOrder(found.kind), body_part: found.body_part, set_equipment: found.equipment ?? "", set_note: found.note ?? "", source_block_id: found.id };
+        const add = bl.map((l) => toLine({ ...l, ...meta }, bid));
+        setLines((ls) => [...ls, ...(add.length ? add : [toLine({ ...meta, step_no: 1 }, bid)])]);
         setPick("");
-        dirty();
+        setBlockMsg(`"${found.name}" 동작 세트를 넣었습니다. 그 세트의 "저장"을 눌러야 수업에 저장됩니다.`);
       } catch (e) {
         setBlockMsg(e instanceof Error ? e.message : "동작 세트를 불러오지 못했습니다.");
       } finally {
@@ -127,129 +145,130 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       }
       return;
     }
-    const order = nextOrder(kind ?? "main");
-    setLines((ls) => [...ls, toLine({ block_order: order, body_part: kind === "stretch" ? "스트레칭" : kind ? "" : name, step_no: 1 })]);
-    if (!kind && name) setBlockMsg(`"${name}" 동작 세트가 라이브러리에 없어 운동부위를 "${name}"(으)로 한 빈 동작 세트로 시작합니다. 기구·메모를 적고 동작을 넣은 뒤 "동작 세트로 저장"을 누르면 라이브러리에 추가됩니다.`);
+    setLines((ls) => [...ls, toLine({ block_order: nextOrder(kind ?? "main"), body_part: kind === "stretch" ? "스트레칭" : kind ? "" : name, set_equipment: session.equipment ?? "", step_no: 1 }, bid)]);
+    if (!kind && name) setBlockMsg(`"${name}" 동작 세트가 라이브러리에 없어 운동부위를 "${name}"(으)로 한 빈 동작 세트를 만들었습니다. 기구·메모와 동작을 넣고 "저장"을 누르면 수업과 라이브러리에 저장됩니다.`);
     setPick("");
-    dirty();
   }
 
-  // consecutive lines that share a block marker form one block, as on paper / in the excel layout
-  const groups = useMemo(() => {
-    const out: { order: string; part: string; eq: string; memo: string; items: Line[]; src: number | null }[] = [];
-    for (const l of lines) {
-      const last = out[out.length - 1];
-      if (last && last.order === l.block_order) last.items.push(l);
-      else out.push({ order: l.block_order, part: l.body_part, eq: l.set_equipment, memo: l.set_note, items: [l], src: null });
+  /** Write the lesson's lines: the given set as it is now, every other set as last saved (unsaved edits stay on screen). */
+  async function persist(current: Line[], savedMap: Record<number, Line[]>, target: number | null) {
+    const order: number[] = [];
+    for (const l of current) if (!order.includes(l.bid)) order.push(l.bid);
+    const rowsSrc = order.flatMap((bid) => (bid === target ? current.filter((l) => l.bid === bid) : savedMap[bid] ?? []));
+    const supabase = createClient();
+    const del = await supabase.from("session_lines").delete().eq("session_id", session.id);
+    if (del.error) throw new Error(del.error.message);
+    const rows = rowsSrc.filter((l) => hasText(l) || l.body_part.trim()).map((l, i) => ({
+      session_id: session.id, line_no: i + 1, block_order: l.block_order || null, body_part: l.body_part || null,
+      set_equipment: l.set_equipment.trim() || null, set_note: l.set_note.trim() || null,
+      setup: l.setup || null, line_type: l.line_type, step_no: l.step_no, content: l.content || null, note: l.note || null, source_block_id: l.src,
+    }));
+    if (rows.length) {
+      const ins = await supabase.from("session_lines").insert(rows);
+      if (ins.error) throw new Error(ins.error.message);
     }
-    for (const g of out) {
-      const s = g.items[0]?.src ?? null;
-      g.src = s != null && g.items.every((l) => l.src === s) ? s : null;
-    }
-    return out;
-  }, [lines]);
+  }
 
-  // whole-block operations: split lines into consecutive blocks, act, then renumber numbered blocks 1..n
-  const splitBlocks = (ls: Line[]) => {
-    const out: Line[][] = [];
-    for (const l of ls) {
-      const last = out[out.length - 1];
-      if (last && last[0].block_order === l.block_order) last.push(l); else out.push([l]);
+  /** 세트 저장: 같은 이름의 동작 세트가 있으면 고치고 없으면 새로 만든 뒤, 이 세트를 수업에 저장. */
+  async function saveSet(bid: number) {
+    const g = groups.find((x) => x.bid === bid);
+    if (!g) return;
+    const part = g.part.trim() || (g.order === "*" ? "스트레칭" : "");
+    if (!part) { setSetState((s) => ({ ...s, [bid]: { err: "운동부위를 입력하세요." } })); return; }
+    const name = lessonSetName(part, g.order, g.eq, g.memo);
+    setSetState((s) => ({ ...s, [bid]: { busy: true } }));
+    try {
+      const supabase = createClient();
+      const body = { body_part: part, kind: blockKind(part), equipment: g.eq.trim() || null, note: g.memo.trim() || null };
+      const { data: same, error: qe } = await supabase.from("blocks").select("id").eq("name", name).limit(1);
+      if (qe) throw new Error(qe.message);
+      let id: number;
+      let how: string;
+      if (same?.length) {
+        id = same[0].id;
+        const up = await supabase.from("blocks").update(body).eq("id", id);
+        if (up.error) throw new Error(up.error.message);
+        await replaceBlockLines(id, g.items);
+        how = "동작 세트를 업데이트했습니다";
+      } else {
+        id = await createBlock({ name, ...body, source: "수업에서 저장", origin: originLabel }, g.items);
+        how = "새 동작 세트로 추가했습니다";
+      }
+      const next = lines.map((l) => (l.bid === bid ? { ...l, src: id, body_part: part } : l));
+      await persist(next, saved, bid);
+      setLines(next);
+      setSaved((m) => ({ ...m, [bid]: next.filter((l) => l.bid === bid).map((l) => ({ ...l })) }));
+      setBlocks((b) => (b.some((x) => x.id === id) ? b.map((x) => (x.id === id ? { ...x, name, ...body } : x)) : [...b, { id, name, ...body }]));
+      setSetState((s) => ({ ...s, [bid]: { msg: `저장했습니다 · ${how}` } }));
+      router.refresh();
+    } catch (e) {
+      setSetState((s) => ({ ...s, [bid]: { err: e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e) } }));
     }
-    return out;
-  };
-  const renumber = (blocks: Line[][]) => {
+  }
+
+  // ▲▼ · 세트 삭제: the set list changes right away and is saved to the lesson at once
+  const renumber = (ls: Line[]) => {
+    const order: number[] = [];
+    for (const l of ls) if (!order.includes(l.bid)) order.push(l.bid);
     let n = 0;
-    return blocks.flatMap((b) => {
-      const o = b[0].block_order.trim();
-      if (o === "*" || (o !== "" && Number.isNaN(Number(o)))) return b;
-      n += 1;
-      return b.map((l) => ({ ...l, block_order: String(n) }));
-    });
+    const map = new Map<number, string>();
+    for (const bid of order) {
+      const o = (ls.find((l) => l.bid === bid)?.block_order ?? "").trim();
+      if (o === "*" || (o !== "" && Number.isNaN(Number(o)))) map.set(bid, o); else map.set(bid, String(++n));
+    }
+    return { lines: ls.map((l) => ({ ...l, block_order: map.get(l.bid) ?? l.block_order })), map };
   };
+  async function restructure(nextRaw: Line[], dropped?: number) {
+    const { lines: next, map } = renumber(nextRaw);
+    const nextSaved: Record<number, Line[]> = {};
+    for (const [k, v] of Object.entries(saved)) {
+      const bid = Number(k);
+      if (bid === dropped) continue;
+      nextSaved[bid] = v.map((l) => ({ ...l, block_order: map.get(bid) ?? l.block_order }));
+    }
+    setLines(next);
+    setSaved(nextSaved);
+    try { await persist(next, nextSaved, null); setBlockMsg("동작 세트 순서를 저장했습니다."); router.refresh(); }
+    catch (e) { setBlockMsg(`저장하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`); }
+  }
   const moveBlock = (i: number, d: -1 | 1) => {
-    setLines((ls) => {
-      const b = splitBlocks(ls);
-      const j = i + d;
-      if (j < 0 || j >= b.length) return ls;
-      [b[i], b[j]] = [b[j], b[i]];
-      return renumber(b);
-    });
-    dirty();
+    const j = i + d;
+    if (j < 0 || j >= groups.length) return;
+    const gs = groups.map((g) => g.items);
+    [gs[i], gs[j]] = [gs[j], gs[i]];
+    restructure(gs.flat());
   };
-  const [askBlock, setAskBlock] = useState<number | null>(null);
   const removeBlock = (i: number) => {
-    setLines((ls) => renumber(splitBlocks(ls).filter((_, k) => k !== i)));
+    const bid = groups[i].bid;
     setAskBlock(null);
-    dirty();
+    restructure(lines.filter((l) => l.bid !== bid), bid);
   };
 
-  async function save(_unused?: boolean, current = lines): Promise<boolean> {
-    setStatus("saving"); setErr("");
+  async function saveHead() {
+    setHeadState({ busy: true });
     const supabase = createClient();
     const upd = await supabase.from("sessions").update({
       session_no: head.session_no ? Number(head.session_no) : null,
       session_date: head.session_date || null,
-      equipment: head.equipment || null, purpose: head.purpose || null, memo: head.memo || null,
+      purpose: head.purpose || null, memo: head.memo || null,
       class_time: head.class_time || null,
     }).eq("id", session.id);
-    if (upd.error) { setStatus("error"); setErr(upd.error.message); return false; }
-    const del = await supabase.from("session_lines").delete().eq("session_id", session.id);
-    if (del.error) { setStatus("error"); setErr(del.error.message); return false; }
-    const rows = current
-      .filter((l) => l.content.trim() || l.note.trim() || l.setup.trim() || l.body_part.trim())
-      .map((l, i) => ({
-        session_id: session.id, line_no: i + 1, block_order: l.block_order || null, body_part: l.body_part || null,
-        set_equipment: l.set_equipment.trim() || null, set_note: l.set_note.trim() || null,
-        setup: l.setup || null, line_type: l.line_type, step_no: l.step_no, content: l.content || null, note: l.note || null,
-        source_block_id: l.src,
-      }));
-    if (rows.length) {
-      const ins = await supabase.from("session_lines").insert(rows);
-      if (ins.error) { setStatus("error"); setErr(ins.error.message); return false; }
-    }
+    if (upd.error) { setHeadState({ err: upd.error.message }); return; }
     if (session.kind === "group") {
       const tagOf = new Map(attendance.filter(sameTime).map((a) => [a.attendee ?? "", a.tag]));
       let delq = supabase.from("attendance").delete().eq("session_id", session.id);
       delq = attTime ? delq.eq("class_time", attTime) : delq.is("class_time", null);
       const da = await delq;
-      if (da.error) { setStatus("error"); setErr(da.error.message); return false; }
+      if (da.error) { setHeadState({ err: da.error.message }); return; }
       if (attendees.length) {
         const ia = await supabase.from("attendance").insert(attendees.map((n) => ({ session_id: session.id, class_time: head.class_time || slotTime || null, attendee: n, tag: tagOf.get(n) ?? null })));
-        if (ia.error) { setStatus("error"); setErr(ia.error.message); return false; }
+        if (ia.error) { setHeadState({ err: ia.error.message }); return; }
       }
     }
-    setStatus("saved");
-    setChanged(false);
+    setHeadSaved(head);
+    setAttSaved(attendees);
+    setHeadState({ msg: "저장했습니다" });
     router.refresh();
-    return true;
-  }
-
-  /** Save one block of this lesson to the library under its "운동부위 | 기구 | 메모" name, then link the lesson's lines to it. */
-  async function saveGroupAsBlock(first: number) {
-    const g = groups.find((x) => x.items[0]?.key === first);
-    if (!g) return;
-    const part = g.part.trim() || (g.order === "*" ? "스트레칭" : "");
-    if (!part) { setBlockMsg("동작 세트로 저장하려면 운동부위를 입력하세요."); return; }
-    const equipment = g.eq.trim() || head.equipment.trim();
-    const name = lessonSetName(part, g.order, equipment, g.memo);
-    setBlockMsg("");
-    try {
-      const kind = blockKind(part);
-      const id = await createBlock(
-        { name, body_part: part, kind, equipment: equipment || null, note: g.memo.trim() || null, source: "수업에서 저장", origin: originLabel },
-        g.items,
-      );
-      const keys = new Set(g.items.map((l) => l.key));
-      const next = lines.map((l) => (keys.has(l.key) ? { ...l, src: id, body_part: part, set_equipment: equipment, set_note: g.memo.trim() } : l));
-      setLines(next);
-      setSources((s) => ({ ...s, [id]: { name, sig: blockSignature(g.items) } }));
-      setBlocks((b) => [...b, { id, name, body_part: part, kind, equipment: equipment || null, note: g.memo.trim() || null }]);
-      setBlockMsg(`"${name}" 동작 세트를 라이브러리에 추가했습니다.`);
-      await save(false, next);
-    } catch (e) {
-      setBlockMsg(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
-    }
   }
 
   const flagged = lines.filter((l) => hitForbidden(l.content, forbidden)).length;
@@ -262,28 +281,25 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="row">
           {session.kind === "personal" && (
-            <label className="field" style={{ width: 90 }}>회차<input className="input" inputMode="numeric" value={head.session_no} onChange={(e) => { setHead({ ...head, session_no: e.target.value }); dirty(); }} /></label>
+            <label className="field" style={{ width: 90 }}>회차<input className="input" inputMode="numeric" value={head.session_no} onChange={(e) => setHead({ ...head, session_no: e.target.value })} /></label>
           )}
-          <label className="field" style={{ width: 170 }}>날짜<input className="input" type="date" value={head.session_date} onChange={(e) => { setHead({ ...head, session_date: e.target.value }); dirty(); }} /></label>
+          <label className="field" style={{ width: 170 }}>날짜<input className="input" type="date" value={head.session_date} onChange={(e) => setHead({ ...head, session_date: e.target.value })} /></label>
           {session.kind !== "group" && (
             <label className="field" style={{ width: 140 }}>시간
-              <input className="input" type="time" step={600} value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }} />
+              <input className="input" type="time" step={600} value={head.class_time} onChange={(e) => setHead({ ...head, class_time: e.target.value })} />
             </label>
           )}
           {session.kind === "group" && (
-            <label className="field" style={{ width: 140 }} >시간
-              <select className="select" value={head.class_time} onChange={(e) => { setHead({ ...head, class_time: e.target.value }); dirty(); }}>
+            <label className="field" style={{ width: 140 }}>시간
+              <select className="select" value={head.class_time} onChange={(e) => setHead({ ...head, class_time: e.target.value })}>
                 {!head.class_time && <option value="" disabled>시간 선택</option>}
                 {[...new Set([...GROUP_TIMES, ...(head.class_time ? [head.class_time] : [])])].sort().map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </label>
           )}
-          <label className="field" style={{ flex: "1 1 220px" }}>기구<input className="input" value={head.equipment} onChange={(e) => { setHead({ ...head, equipment: e.target.value }); dirty(); }} placeholder="예: 캐딜락 / 리포머" /></label>
+          <label className="field" style={{ flex: "2 1 260px" }}>목적<input className="input" value={head.purpose} onChange={(e) => setHead({ ...head, purpose: e.target.value })} /></label>
         </div>
-        <div className="row">
-          <label className="field" style={{ flex: "2 1 260px" }}>목적<input className="input" value={head.purpose} onChange={(e) => { setHead({ ...head, purpose: e.target.value }); dirty(); }} /></label>
-          <label className="field" style={{ flex: "1 1 100%" }}>수업 메모<textarea className="input" rows={2} value={head.memo} onChange={(e) => { setHead({ ...head, memo: e.target.value }); dirty(); }} placeholder="수업 후 메모 — 컨디션, 잘된·힘들어한 동작, 다음 수업에 할 것 등" /></label>
-        </div>
+        <label className="field">수업 메모<textarea className="input" rows={2} value={head.memo} onChange={(e) => setHead({ ...head, memo: e.target.value })} placeholder="수업 후 메모 — 컨디션, 잘된·힘들어한 동작, 다음 수업에 할 것 등" /></label>
         {session.kind === "group" && (
           <div className="field">
             <span>참석 회원 <span className="muted" style={{ fontWeight: 400 }}>{attendees.length}명{head.class_time || slotTime ? ` · ${head.class_time || slotTime}` : ""}</span></span>
@@ -292,7 +308,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
               {attendees.map((n) => (
                 <span key={n} className="chip accent">
                   {n}
-                  <button type="button" className="chip-x" aria-label={`${n} 빼기`} onClick={() => { setAttendees((cur) => cur.filter((x) => x !== n)); dirty(); }}>✕</button>
+                  <button type="button" className="chip-x" aria-label={`${n} 빼기`} onClick={() => setAttendees((cur) => cur.filter((x) => x !== n))}>✕</button>
                 </span>
               ))}
               <input className="people-input" list="people-names" value={personDraft} placeholder={attendees.length ? "이름 추가" : "회원 이름 입력 (Enter로 추가, 여러 명은 쉼표)"} aria-label="참석 회원 추가"
@@ -307,38 +323,36 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             )}
           </div>
         )}
+        <div className="save-row">
+          <button type="button" className="btn primary small" disabled={!headDirty || headState.busy} onClick={saveHead}>{headState.busy ? "저장 중…" : "저장"}</button>
+          <span className={headState.err ? "err" : "muted"} style={{ fontSize: 13 }}>{headState.err ? `저장하지 못했습니다: ${headState.err}` : headDirty ? "저장하지 않은 변경이 있습니다" : headState.msg ?? ""}</span>
+        </div>
       </section>
 
       {flagged > 0 && <div className="warn">이 회원의 금기·주의에 걸리는 동작이 {flagged}개 있습니다. 주황색 칸을 확인하세요.</div>}
 
       {groups.map((g, gi) => {
-        const srcInfo = g.src != null ? sources[g.src] : undefined;
-        const setName = lessonSetName(g.part, g.order, g.eq || head.equipment, g.memo);
-        const modified = srcInfo ? blockSignature(g.items) !== srcInfo.sig || setName !== srcInfo.name : false;
-        const hasContent = g.items.some((l) => l.content.trim());
-        const first = g.items[0].key;
+        const setName = lessonSetName(g.part, g.order, g.eq, g.memo);
+        const dirty = isDirty(g.bid, g.items);
+        const st = setState[g.bid] ?? {};
         return (
-          <section key={first} className="block">
+          <section key={g.bid} className={dirty ? "block dirty" : "block"}>
             <div className="set-head">
-              <input className="input set-order" aria-label="동작 세트 순서" value={g.order} onChange={(e) => g.items.forEach((l) => set(l.key, { block_order: e.target.value }))} />
+              <input className="input set-order" aria-label="동작 세트 순서" value={g.order} onChange={(e) => setGroup(g.bid, { block_order: e.target.value })} />
               <div className="set-fields">
-                <label className="field">운동부위<input className="input" value={g.part} placeholder="예: 코어" onChange={(e) => g.items.forEach((l) => set(l.key, { body_part: e.target.value }))} /></label>
-                <label className="field">기구<input className="input" value={g.eq} placeholder={head.equipment ? `수업 기구: ${head.equipment}` : "예: 리포머"} onChange={(e) => g.items.forEach((l) => set(l.key, { set_equipment: e.target.value }))} /></label>
-                <label className="field set-memo">메모<input className="input" value={g.memo} placeholder="이름 뒤에 붙습니다 — 예: 초급, 데드버그 시리즈" onChange={(e) => g.items.forEach((l) => set(l.key, { set_note: e.target.value }))} /></label>
+                <label className="field">운동부위<input className="input" value={g.part} placeholder="예: 코어" onChange={(e) => setGroup(g.bid, { body_part: e.target.value })} /></label>
+                <label className="field">기구<input className="input" value={g.eq} placeholder="예: 리포머" onChange={(e) => setGroup(g.bid, { set_equipment: e.target.value })} /></label>
+                <label className="field set-memo">메모<input className="input" value={g.memo} placeholder="이름 뒤에 붙습니다 — 예: 초급, 데드버그 시리즈" onChange={(e) => setGroup(g.bid, { set_note: e.target.value })} /></label>
               </div>
               <span className="row block-tools" style={{ gap: 4 }}>
-                <button type="button" className="btn small icon" title="동작 세트를 위로" aria-label="동작 세트를 위로" disabled={gi === 0} onClick={() => moveBlock(gi, -1)}>▲</button>
-                <button type="button" className="btn small icon" title="동작 세트를 아래로" aria-label="동작 세트를 아래로" disabled={gi === groups.length - 1} onClick={() => moveBlock(gi, 1)}>▼</button>
+                <button type="button" className="btn small icon" title="동작 세트를 위로 (바로 저장)" aria-label="동작 세트를 위로" disabled={gi === 0} onClick={() => moveBlock(gi, -1)}>▲</button>
+                <button type="button" className="btn small icon" title="동작 세트를 아래로 (바로 저장)" aria-label="동작 세트를 아래로" disabled={gi === groups.length - 1} onClick={() => moveBlock(gi, 1)}>▼</button>
                 <button type="button" className="btn small danger" title="이 동작 세트 통째로 삭제" onClick={() => setAskBlock(gi)}>세트 삭제</button>
               </span>
             </div>
             <div className="block-name-preview set-name">
               <span className="muted">동작 세트 이름 (자동)</span>
               <strong>{setName}</strong>
-              {modified && <span className="chip warn">수정됨</span>}
-              {hasContent && (!srcInfo || modified) && (
-                <button type="button" className="btn small" style={{ marginLeft: "auto" }} onClick={() => saveGroupAsBlock(first)}>{modified ? "새 동작 세트로 저장" : "동작 세트로 저장"}</button>
-              )}
             </div>
             {g.items.map((l) => {
               const hit = hitForbidden(l.content, forbidden);
@@ -361,7 +375,12 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
                 </div>
               );
             })}
-            <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={() => addAfter(g.items[g.items.length - 1].key)}>+ 이 동작 세트에 줄 추가</button>
+            <div className="save-row">
+              <button type="button" className="btn ghost small" onClick={() => addAfter(g.items[g.items.length - 1].key)}>+ 이 동작 세트에 줄 추가</button>
+              <span style={{ flex: 1 }} />
+              <span className={st.err ? "err" : "muted"} style={{ fontSize: 13 }}>{st.err ? st.err : dirty ? (saved[g.bid] ? "저장하지 않은 변경이 있습니다" : "아직 수업에 저장되지 않은 세트입니다") : st.msg ?? ""}</span>
+              <button type="button" className="btn primary small" disabled={!dirty || st.busy} title="수업에 저장하고, 같은 이름의 동작 세트가 있으면 업데이트·없으면 새로 추가" onClick={() => saveSet(g.bid)}>{st.busy ? "저장 중…" : "저장"}</button>
+            </div>
           </section>
         );
       })}
@@ -378,11 +397,9 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         </div>
       </section>
 
-      <div className="row" style={{ position: "sticky", bottom: 0, background: "var(--bg)", padding: "12px 0", gap: 10, borderTop: "1px solid var(--line)", zIndex: 5 }}>
-        <button type="button" className="btn primary" disabled={status === "saving"} onClick={() => setAsk("save")}>{status === "saving" ? "저장 중…" : "저장"}</button>
-        <button type="button" className="btn" onClick={() => (changed ? setAsk("cancel") : router.push(view))}>취소</button>
-        <span className="muted" style={{ marginLeft: 8 }}>{toast || (status === "saved" ? "저장됨" : changed ? "저장하지 않은 변경이 있습니다" : "")}</span>
-        {err && <span className="err">{err}</span>}
+      <div className="row" style={{ gap: 10 }}>
+        <button type="button" className="btn" onClick={() => (anyDirty ? setAskLeave(true) : router.push(view))}>수정 마치기</button>
+        {anyDirty && <span className="muted" style={{ fontSize: 13 }}>저장하지 않은 변경이 있습니다 — 각 칸의 &quot;저장&quot;을 누르세요.</span>}
       </div>
 
       {askBlock !== null && groups[askBlock] && (
@@ -391,8 +408,8 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             onKeyDown={(e) => { if (e.key === "Escape") setAskBlock(null); }}>
             <h3 id="askb-title">이 동작 세트를 삭제할까요?</h3>
             <p>
-              <strong>{(() => { const g = groups[askBlock]; if (g.order === "*") return /스트레칭|쿨다운/.test(g.part) ? g.part : ["스트레칭", g.part].filter(Boolean).join(" · "); return [`${g.order}번`, g.part].filter(Boolean).join(" · "); })()}</strong>의 줄 {groups[askBlock].items.length}개를 이 수업에서 뺍니다.
-              동작 세트 라이브러리에는 영향이 없고, "저장"을 누르기 전까지는 "취소"로 되돌릴 수 있습니다.
+              <strong>{lessonSetName(groups[askBlock].part, groups[askBlock].order, groups[askBlock].eq, groups[askBlock].memo)}</strong>의 줄 {groups[askBlock].items.length}개를 이 수업에서 빼고 바로 저장합니다.
+              동작 세트 라이브러리에는 영향이 없습니다.
             </p>
             <div className="modal-actions">
               <button type="button" className="btn" autoFocus onClick={() => setAskBlock(null)}>취소</button>
@@ -402,34 +419,16 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         </div>
       )}
 
-      {ask && (
-        <div className="modal-back" role="presentation" onClick={() => !deleting && setAsk(null)}>
-          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="ask-title" onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => { if (e.key === "Escape" && !deleting) setAsk(null); }}>
-            {ask === "save" && (<>
-              <h3 id="ask-title">저장할까요?</h3>
-              <p>{label}의 날짜·시간·내용{session.kind === "group" ? "·참석 회원" : ""}{session.kind === "group" ? "을" : "을"} 지금 입력한 대로 저장합니다.</p>
-              <div className="modal-actions">
-                <button type="button" className="btn" onClick={() => setAsk(null)}>계속 수정</button>
-                <button type="button" className="btn primary" autoFocus onClick={confirmSave}>저장</button>
-              </div>
-            </>)}
-            {ask === "cancel" && (<>
-              <h3 id="ask-title">수정을 취소할까요?</h3>
-              <p>저장하지 않은 변경 내용은 사라지고 수업 보기 화면으로 돌아갑니다.</p>
-              <div className="modal-actions">
-                <button type="button" className="btn" autoFocus onClick={() => setAsk(null)}>계속 수정</button>
-                <button type="button" className="btn primary" onClick={confirmCancel}>변경 버리고 나가기</button>
-              </div>
-            </>)}
-            {ask === "delete" && (<>
-              <h3 id="ask-title">{label}{eulReul(label)} 삭제할까요?</h3>
-              <p>{session.kind === "group" ? "이 수업의 동작 시퀀스와 참석 회원 기록이" : "이 수업의 동작 시퀀스가"} 함께 삭제되며, 되돌릴 수 없습니다.</p>
-              <div className="modal-actions">
-                <button type="button" className="btn" autoFocus disabled={deleting} onClick={() => setAsk(null)}>취소</button>
-                <button type="button" className="btn danger solid" disabled={deleting} onClick={confirmDelete}>{deleting ? "삭제 중…" : "삭제"}</button>
-              </div>
-            </>)}
+      {askLeave && (
+        <div className="modal-back" role="presentation" onClick={() => setAskLeave(false)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape") setAskLeave(false); }}>
+            <h3 id="leave-title">저장하지 않은 변경이 있습니다</h3>
+            <p>&quot;저장&quot;을 누르지 않은 칸의 변경 내용은 사라집니다. 이미 저장한 칸은 그대로 남습니다.</p>
+            <div className="modal-actions">
+              <button type="button" className="btn" autoFocus onClick={() => setAskLeave(false)}>계속 수정</button>
+              <button type="button" className="btn primary" onClick={() => router.push(view)}>변경 버리고 나가기</button>
+            </div>
           </div>
         </div>
       )}

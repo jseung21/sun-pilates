@@ -301,3 +301,5 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .set-fields .field { flex: 1 1 150px; }
 .set-fields .set-memo { flex: 2 1 200px; }
 .set-name { margin: 0 4px 10px; }
+.save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.block.dirty { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft); }
