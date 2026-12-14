@@ -135,7 +135,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
           ) : (
             <>
               <LessonMemo id={s.id} initial={s.memo} shared={s.kind === "group" && !s.class_time} />
-              <SessionView lines={lines ?? []} setNames={setNames} forbidden={forbiddenWords(member?.cautions)} />
+              <SessionView lines={lines ?? []} setNames={setNames} forbidden={forbiddenWords(member?.cautions)} equipment={s.equipment} />
             </>
           )}
         </div>

@@ -57,7 +57,7 @@ export default function MemberLessons({ rows, forbidden }: { rows: LessonRow[]; 
                 {s.memo && <div className="muted" style={{ whiteSpace: "pre-line", fontSize: 14 }}>{s.memo}</div>}
                 {!d ? <div className="row muted" style={{ gap: 8 }}><span className="spinner small" aria-hidden />불러오는 중…</div>
                   : d === "err" ? <div className="err">불러오지 못했습니다. 다시 눌러 주세요.</div>
-                  : <SessionView lines={d.lines} setNames={d.setNames} forbidden={forbidden} />}
+                  : <SessionView lines={d.lines} setNames={d.setNames} forbidden={forbidden} equipment={s.equipment} />}
                 <div className="row" style={{ gap: 8 }}>
                   <Link className="btn small" href={`/sessions/${s.id}`}>수업 보기</Link>
                   <Link className="btn small" href={`/sessions/${s.id}?edit=1`}>수정</Link>

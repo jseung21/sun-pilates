@@ -4,12 +4,7 @@ import type { BlockLineLike } from "@/lib/util";
 
 export type BlockMeta = { id: number; name: string; body_part: string | null; kind: string; equipment?: string | null };
 
-const clean = (s?: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
-/** 동작 세트 이름 = "운동부위 | 기구 | 메모" (빈 칸은 빼고). 기구 값에 "/"가 많아 구분자는 세로줄. */
-export const blockName = (part?: string | null, equipment?: string | null, note?: string | null) =>
-  [part, equipment, note].map(clean).filter(Boolean).join(" | ");
-/** 종류는 운동부위로 정함: 스트레칭·쿨다운이면 stretch. */
-export const blockKind = (part?: string | null) => (/스트레칭|쿨다운/.test(part ?? "") ? "stretch" : "main");
+export { blockName, blockKind } from "@/lib/util";
 
 /** Another block already uses this name? */
 export async function nameTaken(name: string, exceptId?: number) {
@@ -61,4 +56,16 @@ export async function replaceBlockLines(blockId: number, lines: BlockLineLike[])
     const ins = await supabase.from("block_lines").insert(rows);
     if (ins.error) throw ins.error;
   }
+}
+
+const nameCache = new Map<number, string>();
+/** Library names for the given block ids (cached per page). */
+export async function fetchBlockNames(ids: (number | null | undefined)[]) {
+  const want = [...new Set(ids.filter((x): x is number => x != null))];
+  const miss = want.filter((id) => !nameCache.has(id));
+  if (miss.length) {
+    const { data } = await createClient().from("blocks").select("id, name").in("id", miss);
+    for (const b of data ?? []) nameCache.set(b.id, b.name);
+  }
+  return Object.fromEntries(want.filter((id) => nameCache.has(id)).map((id) => [id, nameCache.get(id)!])) as Record<number, string>;
 }

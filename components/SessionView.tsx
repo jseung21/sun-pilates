@@ -1,9 +1,9 @@
-import { hitForbidden } from "@/lib/util";
+import { hitForbidden, lessonSetName } from "@/lib/util";
 
 type Line = { block_order: string | null; body_part: string | null; setup: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null; source_block_id: number | null };
 
 /** Read-only lesson view: sequence grouped by 동작 세트, easy to read during class. */
-export default function SessionView({ lines, setNames, forbidden }: { lines: Line[]; setNames: Record<number, string>; forbidden: string[] }) {
+export default function SessionView({ lines, setNames, forbidden, equipment }: { lines: Line[]; setNames: Record<number, string>; forbidden: string[]; equipment?: string | null }) {
   const groups: { order: string; part: string; src: number | null; items: Line[] }[] = [];
   for (const l of lines) {
     const order = l.block_order ?? "";
@@ -22,13 +22,14 @@ export default function SessionView({ lines, setNames, forbidden }: { lines: Lin
     <div className="sv">
       {visible.map((g, i) => {
         const stretch = g.order === "*";
-        const title = stretch ? (/스트레칭|쿨다운/.test(g.part) ? g.part : ["스트레칭", g.part].filter(Boolean).join(" · ")) : g.part || "동작 세트";
+        const lib = g.src != null ? setNames[g.src] : undefined;
+        const title = lessonSetName(g.part, g.order, equipment, lib);
         return (
           <section key={i} className={stretch ? "sv-block stretch" : "sv-block"}>
             <header className="sv-head">
               <span className="sv-no" aria-hidden>{stretch ? "*" : g.order || "·"}</span>
               <h3>{title}</h3>
-              {g.src != null && setNames[g.src] && <span className="chip accent" title="동작 세트에서 불러옴">{setNames[g.src]}</span>}
+              {lib && <span className="chip accent" title="동작 세트 라이브러리에서 불러옴">라이브러리</span>}
             </header>
             <ol className="sv-lines">
               {g.items.map((l, j) => {
