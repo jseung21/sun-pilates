@@ -360,10 +360,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
               const hit = hitForbidden(l.content, forbidden);
               return (
                 <div key={l.key} className={hit ? "line flag" : "line"}>
-                  <select className="select" aria-label="줄 종류" value={l.line_type} onChange={(e) => set(l.key, { line_type: e.target.value })} style={{ padding: "7px 4px", fontSize: 13 }}>
-                    <option value="동작">동작</option><option value="세팅·메모">세팅</option><option value="메모">메모</option>
-                  </select>
-                  <input className="input" aria-label="동작 번호" inputMode="numeric" value={l.step_no ?? ""} placeholder="번호" onChange={(e) => set(l.key, { step_no: e.target.value ? Number(e.target.value) : null })} />
+                  {l.line_type === "동작" ? <input className="input" aria-label="동작 번호" inputMode="numeric" value={l.step_no ?? ""} placeholder="번호" onChange={(e) => set(l.key, { step_no: e.target.value ? Number(e.target.value) : null })} /> : <span className="line-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
                   <div className="wide">
                     <input className="input content" list="ex-names" aria-label="내용" value={l.content} placeholder={l.line_type === "동작" ? "동작 (자동완성)" : "세팅·자세 안내"} onChange={(e) => set(l.key, { content: e.target.value })} />
                     {hit && <div className="tag-warn">금기·주의: {hit}</div>}
