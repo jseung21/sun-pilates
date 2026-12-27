@@ -38,6 +38,10 @@
 - 받은 기간의 기존 스튜디오메이트 일정을 교체하고, 그룹 참석 회원을 앱 그룹수업 출석에 반영(결석·대기 표시)합니다.
 - 스튜디오메이트 화면 구성이 바뀌면 동작하지 않을 수 있습니다 → `lib/bookmarklet.ts` 수정 후 즐겨찾기를 다시 추가하세요.
 
+## 서버 위치
+
+앱 서버(Vercel Functions)는 `vercel.json`의 `regions`로 도쿄(`hnd1`)에 둡니다. Supabase DB(도쿄, ap-northeast-1)와 가까워야 화면이 빨리 뜹니다. DB 지역을 옮기면 같이 바꾸세요.
+
 ## 환경변수 (Vercel · `.env.local`)
 
 ```
