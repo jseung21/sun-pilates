@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import SetTitle from "@/components/SetTitle";
 import { seqNumbers } from "@/lib/util";
 import { blockKind, blockName, createBlock, DUP_MSG, nameTaken, replaceBlockLines } from "@/lib/blocks";
+import { registerMoves } from "@/lib/moves";
 
 type L = { key: number; line_type: string; step_no: number | null; setup: string; content: string; note: string };
 type Raw = { line_type: string; step_no: number | null; setup: string | null; content: string | null; note: string | null };
@@ -49,10 +50,12 @@ export default function BlockEditor({ block, initialLines, names, inline = false
         const { error } = await createClient().from("blocks").update(body).eq("id", block.id);
         if (error) throw error;
         await replaceBlockLines(block.id, lines);
+        await registerMoves(meta.body_part, lines);
         setMsg("저장됨");
         router.refresh();
       } else {
         const id = await createBlock({ ...body, source: "직접 추가" }, lines);
+        await registerMoves(meta.body_part, lines);
         router.push(inline ? `/blocks?open=${id}#b${id}` : `/blocks/${id}`);
         if (inline) router.refresh();
       }

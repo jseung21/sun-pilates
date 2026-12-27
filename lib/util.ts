@@ -70,7 +70,7 @@ export function blockSignature(lines: BlockLineLike[]): string {
   );
 }
 
-const cleanPart = (s?: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
+export const cleanPart = (s?: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
 /** 동작 세트 이름 = "운동부위 | 기구 | 메모" (빈 칸은 빼고). 기구 값에 "/"가 많아 구분자는 세로줄. */
 export const blockName = (part?: string | null, equipment?: string | null, note?: string | null) =>
   [part, equipment, note].map(cleanPart).filter(Boolean).join(" | ");

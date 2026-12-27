@@ -6,7 +6,8 @@ import SessionView from "@/components/SessionView";
 import LessonMemo from "@/components/LessonMemo";
 import PastLessonsDrawer from "@/components/PastLessonsDrawer";
 import DeleteSessionButton from "@/components/DeleteSessionButton";
-import { blockSignature, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
+import { blockSignature, fetchAll, fmtDate, forbiddenWords, weekdayOf } from "@/lib/util";
+import type { Move } from "@/lib/moves";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,8 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
       : Promise.resolve({ data: null }),
   ]);
   const { data: blocks } = await supabase.from("blocks").select("id, name, body_part, kind, equipment, note").order("name").limit(1000);
+  // 등록 동작 목록 (수정 화면에서 체크해 고르는 동작)
+  const moves = editing ? await fetchAll<Move>((a, b) => supabase.from("moves").select("id, body_part, content, note").order("id").range(a, b)) : [];
   const srcIds = [...new Set((lines ?? []).map((l) => l.source_block_id).filter((x): x is number => x != null))];
   const sources: Record<number, { name: string; sig: string }> = {};
   if (srcIds.length) {
@@ -124,6 +127,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
               forbidden={forbiddenWords(member?.cautions)}
               names={(names ?? []).map((n) => n.exercise)}
               blocks={blocks ?? []}
+              moves={moves}
               sources={sources}
               originLabel={`${title} (${s.session_date ?? ""})`}
               attendance={att ?? []}
