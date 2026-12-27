@@ -249,6 +249,8 @@ table.tbl { width: 100%; border-collapse: collapse; }
 
 .btn.icon { width: 32px; padding: 0; justify-content: center; }
 .btn:disabled { opacity: .4; cursor: default; }
+.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
+.btn.primary[aria-busy="true"] .spinner { border-color: rgba(255, 255, 255, .35); border-top-color: #fff; }
 
 /* whole schedule card opens the lesson; member name and buttons stay on top */
 .sg-card { position: relative; }
