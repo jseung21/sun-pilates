@@ -2,6 +2,10 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+const START = "sp-nav-start";
+/** Show the bar for a move made by code (router.push), which no link click announces. */
+export const startNavProgress = () => window.dispatchEvent(new Event(START));
+
 /** Thin bar at the top of the screen from the moment an in-app link is clicked until the new page is shown. */
 export default function NavProgress() {
   const path = usePathname();
@@ -20,8 +24,10 @@ export default function NavProgress() {
       if (url.pathname === location.pathname && url.search === location.search) return;
       setActive(true);
     };
+    const onStart = () => setActive(true);
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    window.addEventListener(START, onStart);
+    return () => { document.removeEventListener("click", onClick, true); window.removeEventListener(START, onStart); };
   }, []);
 
   useEffect(() => {

@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { cleanPart, hitForbidden, lessonSetName, sameSet, seqNumbers } from "@/lib/util";
 import { addMove, moveKey, prettyMove, registerMoves, type Move } from "@/lib/moves";
 import { useSetDrag } from "@/lib/useSetDrag";
 import MovePicker from "@/components/MovePicker";
+import { startNavProgress } from "@/components/NavProgress";
 import SetTitle from "@/components/SetTitle";
 import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
 
@@ -38,6 +39,10 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 }) {
   const router = useRouter();
   const view = `/sessions/${session.id}${slotTime ? `?t=${slotTime}` : ""}`;
+  // 수정 마치기: 보기 화면이 뜰 때까지 상단 진행 바와 버튼의 "불러오는 중…"을 보여 줌
+  const [leaving, startLeaving] = useTransition();
+  const leave = () => { startNavProgress(); startLeaving(() => router.push(view)); };
+  const leavingLabel = <><span className="spinner small" aria-hidden />불러오는 중…</>;
 
   // ── 수업 정보 (회차·날짜·시간·목적·메모·참석 회원) ──
   const initHead = {
@@ -508,7 +513,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
       </section>
 
       <div className="row" style={{ gap: 10 }}>
-        <button type="button" className="btn" onClick={() => (anyDirty ? setAskLeave(true) : router.push(view))}>수정 마치기</button>
+        <button type="button" className="btn" disabled={leaving} aria-busy={leaving} onClick={() => (anyDirty ? setAskLeave(true) : leave())}>{leaving ? leavingLabel : "수정 마치기"}</button>
         {anyDirty && <span className="muted" style={{ fontSize: 13 }}>저장하지 않은 변경이 있습니다 — 각 칸의 &quot;저장&quot;이나 &quot;수정 완료&quot;를 누르세요.</span>}
       </div>
 
@@ -601,8 +606,8 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             <h3 id="leave-title">저장하지 않은 변경이 있습니다</h3>
             <p>&quot;저장&quot;이나 &quot;수정 완료&quot;를 누르지 않은 칸의 변경 내용은 사라집니다. 이미 저장한 칸은 그대로 남습니다.</p>
             <div className="modal-actions">
-              <button type="button" className="btn" autoFocus onClick={() => setAskLeave(false)}>계속 수정</button>
-              <button type="button" className="btn primary" onClick={() => router.push(view)}>변경 버리고 나가기</button>
+              <button type="button" className="btn" autoFocus disabled={leaving} onClick={() => setAskLeave(false)}>계속 수정</button>
+              <button type="button" className="btn primary" disabled={leaving} aria-busy={leaving} onClick={leave}>{leaving ? leavingLabel : "변경 버리고 나가기"}</button>
             </div>
           </div>
         </div>
