@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { autoOrders, cleanPart, hitForbidden, lessonSetName, sameSet, seqNumbers } from "@/lib/util";
+import { cleanPart, hitForbidden, lessonSetName, sameSet, seqNumbers } from "@/lib/util";
 import { addMove, moveKey, prettyMove, registerMoves, type Move } from "@/lib/moves";
+import { useSetDrag } from "@/lib/useSetDrag";
 import MovePicker from "@/components/MovePicker";
 import SetTitle from "@/components/SetTitle";
 import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
@@ -154,7 +155,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     ...keys.flatMap((k) => items.filter((l) => l.key === k)), ...items.filter((l) => !keys.includes(l.key)),
   ]));
 
-  const openSet = (bid: number) => { setEditing((e) => [...e, bid]); setSetState((s) => ({ ...s, [bid]: {} })); };
+  const openSet = (bid: number) => { setEditing((e) => [...e, bid]); setMoved((m) => (m?.bid === bid ? null : m)); setSetState((s) => ({ ...s, [bid]: {} })); };
   const closeSet = (bid: number) => {
     setEditing((e) => e.filter((x) => x !== bid));
     setDropped((d) => ({ ...d, [bid]: [] }));
@@ -200,12 +201,22 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   }
 
   /** Write the lesson's lines: the given set as it is now, every other set as last saved (unsaved edits stay on screen). */
-  async function persist(current: Line[], savedMap: Record<number, Line[]>, target: number | null) {
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  function persist(current: Line[], savedMap: Record<number, Line[]>, target: number | null) {
+    // one at a time: writing replaces all lines of the lesson, so two at once could leave some twice
+    const run = queue.current.then(() => writeLines(current, savedMap, target));
+    queue.current = run.catch(() => undefined);
+    return run;
+  }
+  async function writeLines(current: Line[], savedMap: Record<number, Line[]>, target: number | null) {
     const order: number[] = [];
     for (const l of current) if (!order.includes(l.bid)) order.push(l.bid);
     const perSet = order.map((bid) => (bid === target ? current.filter((l) => l.bid === bid) : savedMap[bid] ?? [])).filter((ls) => ls.length);
-    const setOrder = autoOrders(perSet.map((ls) => ({ part: ls.find((l) => l.body_part.trim())?.body_part, order: ls[0].block_order })));
-    const rowsSrc = perSet.flatMap((ls, k) => ls.map((l) => ({ ...l, block_order: setOrder[k] })));
+    // 순서는 위에서부터 1, 2, 3…; a set known only by the old "*" mark gets its 운동부위 written out
+    const rowsSrc = perSet.flatMap((ls, k) => {
+      const part = !ls.some((l) => l.body_part.trim()) && ls[0].block_order === "*" ? "스트레칭" : "";
+      return ls.map((l) => ({ ...l, block_order: String(k + 1), body_part: l.body_part || part }));
+    });
     const supabase = createClient();
     const del = await supabase.from("session_lines").delete().eq("session_id", session.id);
     if (del.error) throw new Error(del.error.message);
@@ -272,7 +283,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     }
   }
 
-  // ▲▼ · 세트 삭제: the set list changes right away and is saved to the lesson at once
+  // 세트 끌어 옮기기 · 세트 삭제: the set list changes right away and is saved to the lesson at once
   const renumber = (ls: Line[]) => {
     const order: number[] = [];
     for (const l of ls) if (!order.includes(l.bid)) order.push(l.bid);
@@ -284,7 +295,8 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     }
     return { lines: ls.map((l) => ({ ...l, block_order: map.get(l.bid) ?? l.block_order })), map };
   };
-  async function restructure(nextRaw: Line[], dropped?: number) {
+  const [moved, setMoved] = useState<{ bid: number; msg?: string; err?: string } | null>(null);
+  async function restructure(nextRaw: Line[], done: (err?: string) => void, dropped?: number) {
     const { lines: next, map } = renumber(nextRaw);
     const nextSaved: Record<number, Line[]> = {};
     for (const [k, v] of Object.entries(saved)) {
@@ -294,20 +306,20 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
     }
     setLines(next);
     setSaved(nextSaved);
-    try { await persist(next, nextSaved, null); setBlockMsg("동작 세트 순서를 저장했습니다."); router.refresh(); }
-    catch (e) { setBlockMsg(`저장하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`); }
+    try { await persist(next, nextSaved, null); done(); router.refresh(); }
+    catch (e) { done(`저장하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`); }
   }
-  const moveBlock = (i: number, d: -1 | 1) => {
-    const j = i + d;
-    if (j < 0 || j >= groups.length) return;
-    const gs = groups.map((g) => g.items);
-    [gs[i], gs[j]] = [gs[j], gs[i]];
-    restructure(gs.flat());
+  const placeSet = (bid: number, to: number) => {
+    const gs = groups.filter((g) => g.bid !== bid).map((g) => g.items);
+    gs.splice(to, 0, groups.find((g) => g.bid === bid)!.items);
+    setMoved({ bid, msg: "세트 순서를 저장하는 중…" });
+    restructure(gs.flat(), (err) => setMoved(err ? { bid, err } : { bid, msg: "세트 순서를 저장했습니다" }));
   };
+  const dnd = useSetDrag(groups.map((g) => g.bid), placeSet);
   const removeBlock = (i: number) => {
     const bid = groups[i].bid;
     setAskBlock(null);
-    restructure(lines.filter((l) => l.bid !== bid), bid);
+    restructure(lines.filter((l) => l.bid !== bid), (err) => setBlockMsg(err ?? "동작 세트를 삭제했습니다."), bid);
   };
 
   async function saveHead() {
@@ -345,7 +357,6 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
   }
 
   const flagged = lines.filter((l) => hitForbidden(l.content, forbidden)).length;
-  const orders = autoOrders(groups.map((g) => ({ part: g.part, order: g.order })));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -404,15 +415,22 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
 
       {flagged > 0 && <div className="warn">이 회원의 금기·주의에 걸리는 동작이 {flagged}개 있습니다. 주황색 칸을 확인하세요.</div>}
 
+      {groups.length > 0 && (
+      <div>
+      {groups.length > 1 && <p className="set-hint">동작 세트의 제목 줄을 끌어다 놓으면 세트 순서가 바뀝니다</p>}
+      <div ref={dnd.listRef} className={dnd.dragging ? "set-list dragging" : "set-list"} style={dnd.listStyle}>
       {groups.map((g, gi) => {
         const st = setState[g.bid] ?? {};
-        const badge = <span className="set-order auto" aria-label={`동작 세트 순서 ${orders[gi]}`} title="자동: 스트레칭·쿨다운은 *, 나머지는 1, 2, 3…">{orders[gi]}</span>;
+        const no = dnd.number(g.bid, gi);
+        const badge = <span className="set-order auto" aria-label={`동작 세트 ${no}`}>{no}</span>;
+        const title = <SetTitle size="lg" part={g.part} equipment={g.eq} memo={g.memo} stretch={g.order === "*"} />;
         if (editing.includes(g.bid)) {
           const wait = pending[g.bid] ?? 0;
           const part = partOf(g);
           const offer = [...moves, ...(dropped[g.bid] ?? []).map((m) => ({ ...m, body_part: part }))];
           return (
-            <section key={g.bid} className="block set editing">
+            <section key={g.bid} ref={dnd.cardRef(g.bid)} className={`block set editing${dnd.cardClass(g.bid)}`} style={dnd.cardStyle(g.bid, gi)}>
+              {dnd.dragging && <div className="set-view">{badge}{title}</div>}
               <div className="set-head">
                 {badge}
                 <div className="set-fields">
@@ -436,13 +454,16 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
         const items = g.items.filter(hasText);
         const nums = seqNumbers(items);
         return (
-          <section key={g.bid} className="block set">
-            <div className="set-view">
+          <section key={g.bid} ref={dnd.cardRef(g.bid)} className={`block set${dnd.cardClass(g.bid)}`} style={dnd.cardStyle(g.bid, gi)}>
+            <div className={groups.length > 1 ? "set-view movable" : "set-view"} onPointerDown={(e) => dnd.grab(e, g.bid)}>
+              {groups.length > 1 && (
+                <button type="button" data-grip className="mv-grip" aria-label={`${no}번 세트 ${g.part} 순서 바꾸기 (위·아래 화살표 키)`} onKeyDown={(e) => dnd.onGripKey(e, g.bid)}>
+                  <svg aria-hidden width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.6" /><circle cx="10" cy="4" r="1.6" /><circle cx="4" cy="10" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="4" cy="16" r="1.6" /><circle cx="10" cy="16" r="1.6" /></svg>
+                </button>
+              )}
               {badge}
-              <SetTitle size="lg" part={g.part} equipment={g.eq} memo={g.memo} stretch={g.order === "*"} />
+              {title}
               <span className="set-tools">
-                <button type="button" className="btn icon" title="동작 세트를 위로 (바로 저장)" aria-label="동작 세트를 위로" disabled={gi === 0} onClick={() => moveBlock(gi, -1)}>▲</button>
-                <button type="button" className="btn icon" title="동작 세트를 아래로 (바로 저장)" aria-label="동작 세트를 아래로" disabled={gi === groups.length - 1} onClick={() => moveBlock(gi, 1)}>▼</button>
                 <button type="button" className="btn primary" onClick={() => openSet(g.bid)}>동작 수정</button>
                 <button type="button" className="btn danger" title="이 동작 세트 통째로 삭제" onClick={() => setAskBlock(gi)}>세트 삭제</button>
               </span>
@@ -464,10 +485,15 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
                 })}
               </ol>
             ) : <p className="muted" style={{ margin: "4px 6px" }}>넣은 동작이 없습니다. &quot;동작 수정&quot;을 눌러 골라 주세요.</p>}
-            {st.msg && <p role="status" className="muted" style={{ margin: "8px 6px 2px" }}>{st.msg}</p>}
+            {(moved?.bid === g.bid || st.msg) && (
+              <p role="status" className={moved?.bid === g.bid && moved.err ? "err" : "muted"} style={{ margin: "8px 6px 2px" }}>{moved?.bid === g.bid ? moved.err ?? moved.msg : st.msg}</p>
+            )}
           </section>
         );
       })}
+      </div>
+      </div>
+      )}
 
       <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="row" style={{ gap: 8 }}>

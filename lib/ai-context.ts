@@ -1,19 +1,19 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { fmtDate, todayKST, weekdayOf } from "@/lib/util";
+import { fmtDate, sameSet, todayKST, weekdayOf } from "@/lib/util";
 
 type SB = Awaited<ReturnType<typeof createClient>>;
-type LineRow = { block_order: string | null; body_part: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null };
+type LineRow = { block_order: string | null; body_part: string | null; set_equipment: string | null; set_note: string | null; line_type: string; step_no: number | null; content: string | null; note: string | null };
 
 /** Render lesson lines block by block, the way the instructor writes them. */
 function renderLines(lines: LineRow[]): string {
   const out: string[] = [];
-  let cur: string | null = null;
+  let cur: LineRow | null = null;
+  let n = 0; // same numbers as on screen: 1, 2, 3… from the top
   for (const l of lines) {
-    const order = l.block_order ?? "";
-    if (order !== cur) {
-      cur = order;
-      out.push(`[${order === "*" ? "스트레칭/쿨다운" : `동작 세트 ${order || "-"}`}] ${l.body_part ?? ""}`.trim());
+    if (!cur || !sameSet(cur, l)) {
+      cur = l;
+      out.push(`[동작 세트 ${++n}] ${l.body_part ?? (l.block_order === "*" ? "스트레칭/쿨다운" : "")}`.trim());
     }
     const text = (l.content ?? "").trim();
     if (!text && !l.note) continue;
@@ -36,7 +36,7 @@ async function memberSummary(sb: SB, memberId: number, recent = 6) {
     .eq("member_id", memberId).eq("kind", "personal").order("session_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).limit(recent);
   const ids = (ss ?? []).map((s) => s.id);
   const { data: ls } = ids.length
-    ? await sb.from("session_lines").select("session_id, block_order, body_part, line_type, step_no, content, note").in("session_id", ids).order("line_no")
+    ? await sb.from("session_lines").select("session_id, block_order, body_part, set_equipment, set_note, line_type, step_no, content, note").in("session_id", ids).order("line_no")
     : { data: [] as (LineRow & { session_id: number })[] };
   const history = (ss ?? []).map((s) =>
     `■ ${s.session_no ?? "-"}회차 ${fmtDate(s.session_date)} · 기구: ${s.equipment ?? "-"} · 목적: ${s.purpose ?? "-"}\n` +
@@ -73,7 +73,7 @@ export async function buildContext(path: string): Promise<{ label: string; text:
   if (seg[0] === "sessions" && seg[1]) {
     const { data: s } = await sb.from("sessions").select("*").eq("id", Number(seg[1])).maybeSingle();
     if (!s) return { label: "수업 기록", text: "" };
-    const { data: lines } = await sb.from("session_lines").select("block_order, body_part, line_type, step_no, content, note").eq("session_id", s.id).order("line_no");
+    const { data: lines } = await sb.from("session_lines").select("block_order, body_part, set_equipment, set_note, line_type, step_no, content, note").eq("session_id", s.id).order("line_no");
     let text = `화면: 수업 기록 편집 (${s.kind === "group" ? "그룹수업" : s.kind === "template" ? `템플릿 ${s.title ?? ""}` : "개인수업"})\n` +
       `날짜: ${fmtDate(s.session_date)} · 회차: ${s.session_no ?? "-"}${s.session_no ? ` (다음 회차: ${s.session_no + 1}회차)` : ""} · 기구: ${s.equipment ?? "-"} · 목적: ${s.purpose ?? "-"} · 메모: ${s.memo ?? "-"}\n` +
       `저장된 시퀀스:\n${renderLines(lines ?? [])}\n`;
@@ -124,7 +124,7 @@ export async function buildContext(path: string): Promise<{ label: string; text:
     const today = todayKST();
     const { data } = await sb.from("sessions").select("id, session_date, equipment, purpose").eq("kind", "group").lte("session_date", today).order("session_date", { ascending: false }).limit(5);
     const ids = (data ?? []).map((d) => d.id);
-    const { data: ls } = ids.length ? await sb.from("session_lines").select("session_id, block_order, body_part, line_type, step_no, content, note").in("session_id", ids).order("line_no") : { data: [] as (LineRow & { session_id: number })[] };
+    const { data: ls } = ids.length ? await sb.from("session_lines").select("session_id, block_order, body_part, set_equipment, set_note, line_type, step_no, content, note").in("session_id", ids).order("line_no") : { data: [] as (LineRow & { session_id: number })[] };
     return {
       label: "그룹수업",
       text: clip(`화면: 그룹수업 목록\n최근 그룹수업 ${ids.length}회 (최신순):\n` +
