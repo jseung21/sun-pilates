@@ -175,7 +175,6 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .sv-meta .sv-k { color: var(--muted); font-size: 13px; margin-right: 4px; }
 .sv { display: flex; flex-direction: column; gap: 14px; }
 .sv-block { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px 14px; }
-.sv-block.stretch { background: #fbfaf7; }
 .sv-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .sv-head h3 { margin: 0; font-size: 17px; flex: 1 1 auto; }
 .sv-no { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--num-bg); color: var(--muted); font-weight: 500; font-size: 15px; flex-shrink: 0; }

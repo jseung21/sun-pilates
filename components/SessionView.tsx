@@ -27,7 +27,7 @@ export default function SessionView({ lines, setNames, forbidden, equipment }: {
         const stretch = isStretchSet(g);
         const nums = seqNumbers(g.items);
         return (
-          <section key={i} className={stretch ? "sv-block stretch" : "sv-block"}>
+          <section key={i} className="sv-block">
             <header className="sv-head">
               <span className="sv-no" aria-hidden>{i + 1}</span>
               <SetTitle as="h3" part={g.part} equipment={g.eq || equipment} memo={g.memo} stretch={stretch} />
