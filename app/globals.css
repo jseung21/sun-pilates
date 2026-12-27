@@ -365,7 +365,8 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .mv-row:hover { border-color: #9dbab6; }
 .mv-row.fresh { background: #eef4f2; }
 .mv-row.flag { border-color: #e0a040; background: #fffaf0; }
-.mv-list.dragging { user-select: none; -webkit-user-select: none; }
+.mv-row { user-select: none; -webkit-user-select: none; }
+.mv-row input { user-select: text; -webkit-user-select: text; }
 .mv-list.dragging .mv-row { cursor: grabbing; transition: transform .15s ease; }
 .mv-list.dragging .mv-row.held { z-index: 3; transition: none; border-color: var(--accent); box-shadow: 0 8px 22px rgba(23, 69, 65, .22); }
 @media (prefers-reduced-motion: reduce) { .mv-list.dragging .mv-row { transition: none; } }
