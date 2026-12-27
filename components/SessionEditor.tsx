@@ -6,6 +6,7 @@ import { cleanPart, hitForbidden, lessonSetName, sameSet, seqNumbers } from "@/l
 import { addMove, moveKey, prettyMove, registerMoves, type Move } from "@/lib/moves";
 import { useSetDrag } from "@/lib/useSetDrag";
 import MovePicker from "@/components/MovePicker";
+import GripIcon from "@/components/GripIcon";
 import { startNavProgress } from "@/components/NavProgress";
 import SetTitle from "@/components/SetTitle";
 import { blockKind, createBlock, fetchBlockLines, replaceBlockLines, type BlockMeta } from "@/lib/blocks";
@@ -463,7 +464,7 @@ export default function SessionEditor({ session, initialLines, forbidden, names,
             <div className={groups.length > 1 ? "set-view movable" : "set-view"} onPointerDown={(e) => dnd.grab(e, g.bid)}>
               {groups.length > 1 && (
                 <button type="button" data-grip className="mv-grip" aria-label={`${no}번 세트 ${g.part} 순서 바꾸기 (위·아래 화살표 키)`} onKeyDown={(e) => dnd.onGripKey(e, g.bid)}>
-                  <svg aria-hidden width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.6" /><circle cx="10" cy="4" r="1.6" /><circle cx="4" cy="10" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="4" cy="16" r="1.6" /><circle cx="10" cy="16" r="1.6" /></svg>
+                  <GripIcon />
                 </button>
               )}
               {badge}

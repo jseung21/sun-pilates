@@ -6,6 +6,8 @@ import SetTitle from "@/components/SetTitle";
 import { seqNumbers } from "@/lib/util";
 import { blockKind, blockName, createBlock, DUP_MSG, nameTaken, replaceBlockLines } from "@/lib/blocks";
 import { registerMoves } from "@/lib/moves";
+import { useRowDrag } from "@/lib/useRowDrag";
+import GripIcon from "@/components/GripIcon";
 
 type L = { key: number; line_type: string; step_no: number | null; setup: string; content: string; note: string };
 type Raw = { line_type: string; step_no: number | null; setup: string | null; content: string | null; note: string | null };
@@ -26,10 +28,9 @@ export default function BlockEditor({ block, initialLines, names, inline = false
 
   const nums = seqNumbers(lines);
   const set = (key: number, patch: Partial<L>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const move = (key: number, d: -1 | 1) => setLines((ls) => {
-    const i = ls.findIndex((l) => l.key === key), j = i + d;
-    if (j < 0 || j >= ls.length) return ls;
-    const c = [...ls]; [c[i], c[j]] = [c[j], c[i]]; return c;
+  const rows = useRowDrag(lines.map((l) => l.key), (keys) => {
+    setLines((ls) => keys.flatMap((k) => ls.filter((l) => l.key === k)));
+    setMsg('바뀐 순서는 "저장"을 눌러야 저장됩니다');
   });
   const addLine = () => setLines((ls) => {
     const steps = ls.filter((l) => l.line_type === "동작" && l.step_no != null).map((l) => l.step_no as number);
@@ -95,18 +96,20 @@ export default function BlockEditor({ block, initialLines, names, inline = false
       </section>
 
       <section className="block">
-        {lines.map((l, li) => (
-          <div key={l.key} className="line">
-            {nums[li] != null ? <span className="line-no" aria-label={`동작 ${nums[li]}`}>{nums[li]}</span> : <span className="line-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
-            <input className="input wide" list="ex-names" aria-label="내용" value={l.content} placeholder={l.line_type === "동작" ? "동작 (자동완성)" : "세팅·자세 안내"} onChange={(e) => set(l.key, { content: e.target.value })} />
-            <input className="input wide" aria-label="비고" value={l.note} placeholder="비고·링크" onChange={(e) => set(l.key, { note: e.target.value })} />
-            <div className="row wide" style={{ gap: 4, flexWrap: "nowrap" }}>
-              <button type="button" className="btn small" aria-label="위로" onClick={() => move(l.key, -1)}>↑</button>
-              <button type="button" className="btn small" aria-label="아래로" onClick={() => move(l.key, 1)}>↓</button>
+        {lines.length > 1 && <p className="mv-hint">왼쪽 손잡이를 끌어다 놓으면 순서가 바뀝니다</p>}
+        <ul ref={rows.listRef} className={rows.dragging ? "mv-list dragging" : "mv-list"} aria-label="동작">
+          {lines.map((l, li) => (
+            <li key={l.key} className={rows.held(l.key) ? "mv-row held" : "mv-row"} style={rows.rowStyle(l.key)} onPointerDown={(e) => rows.grab(e, l.key)}>
+              <button type="button" data-grip className="mv-grip" aria-label={`${l.content.trim() || "빈 줄"} 순서 바꾸기 (위·아래 화살표 키)`} onKeyDown={(e) => rows.onGripKey(e, l.key)}><GripIcon /></button>
+              {nums[li] != null ? <span className="mv-no" aria-label={`동작 ${nums[li]}`}>{nums[li]}</span> : <span className="sv-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
+              <span className="mv-write">
+                <input className="input" list="ex-names" aria-label="내용" value={l.content} placeholder={l.line_type === "동작" ? "동작 (자동완성)" : "세팅·자세 안내"} onChange={(e) => set(l.key, { content: e.target.value })} />
+                <input className="input mv-note-in" aria-label="비고" value={l.note} placeholder="비고·링크" onChange={(e) => set(l.key, { note: e.target.value })} />
+              </span>
               <button type="button" className="btn small" aria-label="삭제" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>✕</button>
-            </div>
-          </div>
-        ))}
+            </li>
+          ))}
+        </ul>
         <button type="button" className="btn ghost small" style={{ marginTop: 8 }} onClick={addLine}>+ 줄 추가</button>
       </section>
 

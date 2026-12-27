@@ -2,12 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cleanPart, hitForbidden, seqNumbers } from "@/lib/util";
 import { moveKey, prettyMove, type Move } from "@/lib/moves";
+import { useRowDrag } from "@/lib/useRowDrag";
+import GripIcon from "@/components/GripIcon";
 
 export type PickedLine = { key: number; line_type: string; setup: string; content: string; note: string };
 type Draft = { id: number; content: string; note: string; busy?: boolean; err?: string };
-type Drag = { key: number; from: number; to: number; dy: number; size: number };
 
-const GAP = 6; // .mv-list gap
 let draftSeq = 1;
 
 /**
@@ -30,9 +30,6 @@ export default function MovePicker({ part, items, moves, forbidden, onCheck, onU
   const [savedKeys, setSavedKeys] = useState<string[]>([]);
   const [fresh, setFresh] = useState("");
   const [say, setSay] = useState("");
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const stopRef = useRef<(() => void) | null>(null);
-  const listRef = useRef<HTMLUListElement>(null);
   const newRef = useRef<number | null>(null);
 
   const home = cleanPart(part);
@@ -59,7 +56,6 @@ export default function MovePicker({ part, items, moves, forbidden, onCheck, onU
   const pendingRef = useRef(onPending);
   useEffect(() => { pendingRef.current = onPending; });
   useEffect(() => { pendingRef.current(pending); }, [pending]);
-  useEffect(() => () => { stopRef.current?.(); }, []);
 
   // ── 신규 동작 ──
   const patchDraft = (id: number, p: Partial<Draft>) => setDrafts((ds) => ds.map((d) => (d.id === id ? { ...d, ...p } : d)));
@@ -91,80 +87,20 @@ export default function MovePicker({ part, items, moves, forbidden, onCheck, onU
     }
   }
 
-  const reorder = (key: number, to: number) => {
-    const keys = picked.map((l) => l.key).filter((k) => k !== key);
-    keys.splice(to, 0, key);
-    setFresh("");
-    onReorder(keys);
-  };
-
-  // ── 끌어서 순서 변경 ── (마우스는 줄 어디나, 터치는 손잡이만 — 줄을 밀면 화면이 스크롤되도록)
-  function grab(e: React.PointerEvent<HTMLLIElement>, key: number, from: number) {
-    const target = e.target as HTMLElement;
-    if (e.button > 0 || target.closest("input, button:not([data-grip])")) return;
-    if (e.pointerType === "touch" && !target.closest("[data-grip]")) return;
-    const rows = [...(listRef.current?.children ?? [])] as HTMLElement[];
-    const box = rows.map((r) => ({ top: r.offsetTop, h: r.offsetHeight }));
-    if (!box[from]) return;
-    const y0 = e.clientY + window.scrollY;
-    const id = e.pointerId;
-    let on = false, to = from;
-    const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== id) return;
-      const dy = ev.clientY + window.scrollY - y0;
-      if (!on && Math.abs(dy) < 4) return;
-      on = true;
-      ev.preventDefault();
-      const top = box[from].top + dy, bottom = top + box[from].h;
-      to = from;
-      while (to > 0 && top < box[to - 1].top + box[to - 1].h / 2) to--;
-      if (to === from) while (to < box.length - 1 && bottom > box[to + 1].top + box[to + 1].h / 2) to++;
-      setDrag({ key, from, to, dy, size: box[from].h + GAP });
-    };
-    const end = (ev: PointerEvent) => {
-      if (ev.pointerId !== id) return;
-      stop();
-      if (!on) return;
-      setDrag(null);
-      if (ev.type === "pointerup" && to !== from) reorder(key, to);
-    };
-    const stop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      stopRef.current = null;
-    };
-    stopRef.current?.();
-    stopRef.current = stop;
-    window.addEventListener("pointermove", move, { passive: false });
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-  }
-  const rowStyle = (i: number, key: number): React.CSSProperties | undefined => {
-    if (!drag) return undefined;
-    if (drag.key === key) return { transform: `translateY(${drag.dy}px)` };
-    const shift = i > drag.from && i <= drag.to ? -drag.size : i < drag.from && i >= drag.to ? drag.size : 0;
-    return { transform: shift ? `translateY(${shift}px)` : "translateY(0)" };
-  };
-  const onGripKey = (e: React.KeyboardEvent, key: number, i: number) => {
-    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-    e.preventDefault();
-    const to = i + (e.key === "ArrowUp" ? -1 : 1);
-    if (to >= 0 && to < picked.length) reorder(key, to);
-  };
+  const rows = useRowDrag(picked.map((l) => l.key), (keys) => { setFresh(""); onReorder(keys); });
 
   return (
     <>
       {picked.length > 1 && <p className="mv-hint">줄을 끌어다 놓으면 순서가 바뀝니다</p>}
-      <ul ref={listRef} className={drag ? "mv-list dragging" : "mv-list"} aria-label="이 세트에 넣은 동작">
+      <ul ref={rows.listRef} className={rows.dragging ? "mv-list dragging" : "mv-list"} aria-label="이 세트에 넣은 동작">
         {picked.map((l, i) => {
           const hit = hitForbidden(l.content, forbidden);
           const open = writing === l.key;
-          const cls = ["mv-row", hit ? "flag" : "", drag?.key === l.key ? "held" : "", fresh && fresh === moveKey(l.content) ? "fresh" : ""].filter(Boolean).join(" ");
+          const cls = ["mv-row", hit ? "flag" : "", rows.held(l.key) ? "held" : "", fresh && fresh === moveKey(l.content) ? "fresh" : ""].filter(Boolean).join(" ");
           return (
-            <li key={l.key} className={cls} style={rowStyle(i, l.key)} onPointerDown={(e) => grab(e, l.key, i)}>
-              <button type="button" data-grip className="mv-grip" aria-label={`${prettyMove(text(l))} 순서 바꾸기 (위·아래 화살표 키)`} onKeyDown={(e) => onGripKey(e, l.key, i)}>
-                <svg aria-hidden width="14" height="20" viewBox="0 0 14 20" fill="currentColor"><circle cx="4" cy="4" r="1.6" /><circle cx="10" cy="4" r="1.6" /><circle cx="4" cy="10" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="4" cy="16" r="1.6" /><circle cx="10" cy="16" r="1.6" /></svg>
+            <li key={l.key} className={cls} style={rows.rowStyle(l.key)} onPointerDown={(e) => rows.grab(e, l.key)}>
+              <button type="button" data-grip className="mv-grip" aria-label={`${prettyMove(text(l))} 순서 바꾸기 (위·아래 화살표 키)`} onKeyDown={(e) => rows.onGripKey(e, l.key)}>
+                <GripIcon />
               </button>
               <input type="checkbox" className="mv-check" checked aria-label={`${prettyMove(text(l))} 체크 풀기`} onChange={() => { if (open) setWriting(null); setFresh(""); onUncheck(l.key); }} />
               {nums[i] != null ? <span className="mv-no">{nums[i]}</span> : <span className="sv-tag">{l.line_type === "메모" ? "메모" : "세팅"}</span>}
